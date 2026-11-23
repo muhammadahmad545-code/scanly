@@ -1,0 +1,8 @@
+<!-- Scanly's glyph: a page inside scanner corners (Quick Settings tile). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+      android:pathData="M3,8 V5 a2,2 0 0,1 2,-2 H8 M16,3 H19 a2,2 0 0,1 2,2 V8 M21,16 V19 a2,2 0 0,1 -2,2 H16 M8,21 H5 a2,2 0 0,1 -2,-2 V16" />
+  <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+      android:pathData="M8,9 H16 M8,12 H16 M8,15 H13" />
+</vector>

@@ -1,8 +1,12 @@
-# Paperwork
+<p align="center"><img src="assets/icon.png" width="112" alt="Scanly logo: a document inside scanner corners with a glowing scan line"></p>
 
-Scan bills, receipts, ID cards, warranties and prescriptions. Paperwork reads them on the phone, finds the dates that matter, and reminds you before anything expires or falls due. Every page is encrypted; nothing is uploaded.
+# Scanly
 
-**[Download the latest APK](https://github.com/muhammadahmad545-code/paperwork/releases/latest)**
+*Renamed from **Paperwork** in 1.3.0.*
+
+Scan bills, receipts, ID cards, warranties and prescriptions. Scanly reads them on the phone, finds the dates that matter, and reminds you before anything expires or falls due. Every page is encrypted; nothing is uploaded.
+
+**[Download the latest APK](https://github.com/muhammadahmad545-code/scanly/releases/latest)**
 
 Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost every phone from the last several years. `-armeabi-v7a.apk` is for older 32-bit phones and `-x86_64.apk` for emulators and Chromebooks. Installed apps update themselves to the matching file.
 
@@ -21,6 +25,12 @@ Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost e
 - **New:** pin documents, add or remove dates by hand, full-screen page viewer, share a single page, spending insights by month and type, coverage ring for reminders.
 - **Privacy:** with the lock on, documents are hidden from screenshots and the recent-apps view; reminders are only scheduled after a document is saved, and follow title changes.
 - **Smarter reading:** dates of birth no longer hide an expiry on the same line; item counts, savings and dates are no longer mistaken for totals.
+
+## What's new in 1.3
+
+- **New name and logo:** Paperwork is now **Scanly**, with a document-in-scanner logo.
+- **Scan in one tap:** a Quick Settings tile (*Scan document*) and shortcuts on the app icon (*Scan*, *Import*).
+- **“Coming up” home-screen widget:** your next three expiry, due and warranty dates. While the app lock is on it says “A document” instead of the title, so nothing private shows on the home screen.
 
 ## What it does
 
@@ -48,7 +58,7 @@ Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost e
 | Search input | Quoted before reaching the full-text index, so typed text can never be interpreted as query syntax |
 | Unsaved scans | Removed if you leave the review screen without saving |
 
-Backups are disabled so the encrypted data never leaves the phone. The only network request Paperwork makes is the update check against GitHub.
+Backups are disabled so the encrypted data never leaves the phone. The only network request Scanly makes is the update check against GitHub.
 
 **One dependency stated plainly:** the scanner screen is Google's ML Kit document scanner, which ships with Google Play services and is downloaded by Play services the first time it is used. On a phone without Play services, use **Import** instead; text recognition is bundled in the app and needs nothing extra.
 

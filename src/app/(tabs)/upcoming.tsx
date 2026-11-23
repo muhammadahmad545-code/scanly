@@ -5,6 +5,7 @@ import CalendarClock from 'lucide-react-native/icons/calendar-clock';
 import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { allDates } from '../../lib/db';
+import { publishWidget } from '../../lib/widget';
 import type { DateRow } from '../../lib/db';
 import { KIND_LABELS, daysUntil, formatIso, relativeDays, tone } from '../../lib/dates';
 
@@ -16,7 +17,10 @@ export default function Upcoming() {
   useFocusEffect(
     useCallback(() => {
       allDates()
-        .then(setDates)
+        .then((rows) => {
+          publishWidget(rows);
+          setDates(rows);
+        })
         .catch(() => setDates([]));
     }, []),
   );
@@ -66,8 +70,8 @@ export default function Upcoming() {
 
   return (
     <Screen aurora bottomSpace={TAB_BAR_SPACE}>
-      <Hero overline="Paperwork" title="Upcoming" subtitle="Every expiry, due and warranty date, soonest first." />
-      {dates && dates.length === 0 ? <EmptyState icon={CalendarClock} title="No dates yet" message="Dates Paperwork finds in your documents show up here." /> : null}
+      <Hero overline="Scanly" title="Upcoming" subtitle="Every expiry, due and warranty date, soonest first." />
+      {dates && dates.length === 0 ? <EmptyState icon={CalendarClock} title="No dates yet" message="Dates Scanly finds in your documents show up here." /> : null}
       {covered.length > 0 ? (
         <Card variant="raised" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
           <Ring progress={covered.length ? reminded / covered.length : 0} size={88} stroke={10}>

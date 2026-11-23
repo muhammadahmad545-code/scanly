@@ -28,7 +28,7 @@ export default function InsightsScreen() {
 
   return (
     <Screen aurora bottomSpace={TAB_BAR_SPACE}>
-      <Hero overline="Paperwork" title="Insights" subtitle="What your documents say, worked out on the phone." />
+      <Hero overline="Scanly" title="Insights" subtitle="What your documents say, worked out on the phone." />
       {data && data.documents === 0 ? <EmptyState icon={BarChart3} title="Nothing to show yet" message="Scan a few receipts and bills to see spending and trends." /> : null}
       {data && data.documents > 0 ? (
         <>
@@ -54,7 +54,7 @@ export default function InsightsScreen() {
                   accessibilityLabel={`Spending over the last ${months.length} months`}
                 />
                 <Text variant="caption" color="textFaint">
-                  Based on the totals Paperwork read from your documents, by the month you scanned them.
+                  Based on the totals Scanly read from your documents, by the month you scanned them.
                 </Text>
               </Card>
             </Appear>

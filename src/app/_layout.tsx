@@ -17,13 +17,14 @@ import { Native } from '../lib/capture';
 import { allDocumentIds } from '../lib/db';
 import { setupNotifications } from '../lib/reminders';
 import { ACCENT, lockSetting, onboardedSetting } from '../lib/settings';
+import { refreshWidget } from '../lib/widget';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setupNotifications();
 
 const PAGES = [
   { icon: FileScan, title: 'Scan anything', body: 'Bills, receipts, ID cards, warranties and prescriptions. Edges, perspective and glare are fixed for you.' },
-  { icon: ScanText, title: 'Read on the phone', body: 'Text is recognised on this device. Paperwork finds expiry, due and warranty dates, totals and the document type.' },
+  { icon: ScanText, title: 'Read on the phone', body: 'Text is recognised on this device. Scanly finds expiry, due and warranty dates, totals and the document type.' },
   { icon: BellRing, title: 'Never miss a date', body: 'Get a heads-up before a card expires, a bill is due or a warranty ends. Tap the reminder to open the document.' },
   { icon: ShieldCheck, title: 'Locked down', body: 'Pages are encrypted with a hardware-backed key, the database with SQLCipher. Nothing is uploaded, ever.' },
 ];
@@ -45,7 +46,17 @@ function Navigator() {
     } catch {
       // Older native build.
     }
+    // The widget hides document titles while the lock is on.
+    void refreshWidget();
   }, [locked]);
+
+  useEffect(() => {
+    try {
+      Native.installShortcuts();
+    } catch {
+      // Launcher shortcuts are a nice-to-have.
+    }
+  }, []);
 
   useEffect(() => {
     // Tapping a reminder opens its document, after unlocking if the lock is on.
@@ -61,7 +72,7 @@ function Navigator() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!onboarded) return <Onboarding appName="Paperwork" pages={PAGES} onDone={() => setOnboarded(true)} />;
+  if (!onboarded) return <Onboarding appName="Scanly" pages={PAGES} onDone={() => setOnboarded(true)} />;
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -108,7 +119,7 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ThemeProvider accent={ACCENT}>
             <ToastProvider>
-              <LockGate setting={lockSetting} appName="Paperwork" message="Your documents stay hidden until you unlock.">
+              <LockGate setting={lockSetting} appName="Scanly" message="Your documents stay hidden until you unlock.">
                 <Navigator />
               </LockGate>
             </ToastProvider>

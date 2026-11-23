@@ -2,6 +2,9 @@ import { Button, Card, Chip, Hero, ListItem, Screen, SectionTitle, SegmentedCont
 import { canUseLock } from '@basalt/core/src/lock/LockGate';
 import * as Linking from 'expo-linking';
 import Code from 'lucide-react-native/icons/code';
+import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import PanelTop from 'lucide-react-native/icons/panel-top';
 import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Sparkles from 'lucide-react-native/icons/sparkles';
@@ -49,14 +52,14 @@ export default function Settings() {
 
   return (
     <Screen aurora bottomSpace={TAB_BAR_SPACE}>
-      <Hero overline="Paperwork" title="Settings" />
+      <Hero overline="Scanly" title="Settings" />
 
       <SectionTitle title="Security" />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyStrong">App lock</Text>
           <Text variant="caption" color="textMuted">
-            Fingerprint, face or your screen lock when Paperwork opens and after 30 seconds away. Also hides documents from screenshots and the recent-apps view.
+            Fingerprint, face or your screen lock when Scanly opens and after 30 seconds away. Also hides documents from screenshots and the recent-apps view.
           </Text>
         </View>
         <Toggle
@@ -79,6 +82,13 @@ export default function Settings() {
             <Chip key={d} label={`${d} day${d === 1 ? '' : 's'} before`} selected={lead === d} onPress={() => setLead(d)} />
           ))}
         </View>
+      </Card>
+
+      <SectionTitle title="Quick access" />
+      <Card style={{ paddingVertical: spacing.xs }}>
+        <ListItem title="“Coming up” widget" subtitle="Long-press your home screen → Widgets → Scanly. Shows your next three dates; titles stay hidden while the lock is on." icon={LayoutDashboard} />
+        <ListItem title="Scan tile" subtitle="Pull down the shade twice, tap the pencil and add “Scan document”." icon={PanelTop} />
+        <ListItem title="Shortcuts on the app icon" subtitle="Long-press Scanly’s icon for Scan and Import." icon={LayoutGrid} />
       </Card>
 
       <SectionTitle title="Appearance" />

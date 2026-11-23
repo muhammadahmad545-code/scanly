@@ -197,6 +197,30 @@ class PaperworkNativeModule : Module() {
       }
     }
 
+    /** Snapshot for the "Coming up" widget: [{title, kind, at}], soonest first. */
+    Function("setWidgetData") { json: String, locked: Boolean ->
+      ComingUpWidget.save(context, json, locked)
+    }
+
+    /** Long-press shortcuts on the launcher icon: Scan and Import. */
+    Function("installShortcuts") {
+      if (android.os.Build.VERSION.SDK_INT < 25) return@Function false
+      val manager = context.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return@Function false
+      fun shortcut(id: String, mode: String, label: String, icon: Int) =
+        android.content.pm.ShortcutInfo.Builder(context, id)
+          .setShortLabel(label)
+          .setIcon(android.graphics.drawable.Icon.createWithResource(context, icon))
+          .setIntent(Links.intent(context, "capture?mode=$mode"))
+          .build()
+      runCatching {
+        manager.dynamicShortcuts = listOf(
+          shortcut("scan", "scan", "Scan", R.drawable.ic_scanly_shortcut_scan),
+          shortcut("import", "import", "Import", R.drawable.ic_scanly_shortcut_import),
+        )
+        true
+      }.getOrDefault(false)
+    }
+
     OnDestroy {
       runCatching { recognizer.close() }
     }

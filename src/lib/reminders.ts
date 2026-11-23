@@ -33,7 +33,7 @@ export async function scheduleFor(docTitle: string, kind: DateKind, iso: string,
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title: daysBefore === 0 ? `${docTitle} ${VERB[kind]} today` : `${docTitle} ${VERB[kind]} in ${daysBefore} day${daysBefore === 1 ? '' : 's'}`,
-        body: `On ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Tap to open it in Paperwork.`,
+        body: `On ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Tap to open it in Scanly.`,
         data: { url: `paperwork://doc/${docId}` },
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },

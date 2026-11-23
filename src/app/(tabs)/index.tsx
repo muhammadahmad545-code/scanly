@@ -17,6 +17,7 @@ import { KIND_LABELS, daysUntil, relativeDays, tone } from '../../lib/dates';
 import { TYPE_LABELS } from '../../lib/extract';
 import type { DocType } from '../../lib/extract';
 import { UPDATE_SOURCE, sortSetting } from '../../lib/settings';
+import { publishWidget } from '../../lib/widget';
 
 function badgeTone(days: number): 'danger' | 'warning' | 'muted' {
   const t = tone(days);
@@ -53,7 +54,10 @@ export default function Library() {
     useCallback(() => {
       void load();
       allDates()
-        .then((dates) => setUpcoming(dates.filter((d) => daysUntil(d.iso) >= -30 && daysUntil(d.iso) <= 90).slice(0, 8)))
+        .then((dates) => {
+          publishWidget(dates);
+          setUpcoming(dates.filter((d) => daysUntil(d.iso) >= -30 && daysUntil(d.iso) <= 90).slice(0, 8));
+        })
         .catch(() => {});
       // A scan that finished while Android had closed the app: offer to finish saving it.
       try {
@@ -66,7 +70,7 @@ export default function Library() {
 
   const header = (
     <View style={{ paddingTop: insets.top + spacing.lg, paddingHorizontal: spacing.lg, gap: spacing.lg, paddingBottom: spacing.md }}>
-      <Hero overline="Basalt" title="Paperwork" subtitle={docs ? `${docs.length} document${docs.length === 1 ? '' : 's'} · encrypted on this phone` : 'Encrypted on this phone'} />
+      <Hero overline="Basalt" title="Scanly" subtitle={docs ? `${docs.length} document${docs.length === 1 ? '' : 's'} · encrypted on this phone` : 'Encrypted on this phone'} />
       <UpdateCard updater={updater} />
 
       <Appear index={1}>
@@ -199,7 +203,7 @@ export default function Library() {
             <EmptyState
               icon={FileScan}
               title={search || type ? 'No matches' : 'No documents yet'}
-              message={search || type ? 'Try another word or type.' : 'Scan your first bill, receipt or ID card. Paperwork reads it and reminds you before anything expires.'}
+              message={search || type ? 'Try another word or type.' : 'Scan your first bill, receipt or ID card. Scanly reads it and reminds you before anything expires.'}
               action={!search && !type ? <Button label="Scan a document" icon={FileScan} onPress={() => router.push({ pathname: '/capture', params: { mode: 'scan' } })} /> : undefined}
             />
           ) : undefined

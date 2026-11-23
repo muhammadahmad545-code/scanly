@@ -1,4 +1,4 @@
-# Paperwork end-to-end: import a receipt image through the system picker, check that on-device
+# Scanly end-to-end: import a receipt image through the system picker, check that on-device
 # text recognition finds the title, total and warranty date, save it encrypted, and search it.
 # Sourced by smoke.sh (helpers come from there).
 
@@ -44,3 +44,16 @@ type_text "kettle"; sleep 4
 expect "Imtiaz Super Market" 10 "full-text search finds a word printed on the receipt"
 shot e2e-search
 adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Quick access: launcher shortcuts, the "Coming up" widget and the Scan tile.
+adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2>/dev/null
+grep -A40 "Package: dev.basalt.paperwork" "$OUT/shortcuts.txt" | grep -q "id=scan" && pass "launcher shortcuts installed" || fail "launcher shortcuts installed"
+adb shell dumpsys appwidget > "$OUT/appwidget.txt" 2>/dev/null
+grep -q "dev.basalt.paperwork/expo.modules.paperworknative.ComingUpWidget" "$OUT/appwidget.txt" && pass "Coming up widget is offered" || fail "Coming up widget is offered"
+TILE=dev.basalt.paperwork/expo.modules.paperworknative.ScanTileService
+adb shell cmd statusbar add-tile $TILE >/dev/null 2>&1
+adb logcat -c
+adb shell cmd statusbar click-tile $TILE >/dev/null 2>&1; sleep 6
+shot e2e-scan-tile
+adb logcat -d | grep -q "FATAL EXCEPTION" && fail "Scan tile opens the app without crashing" || pass "Scan tile opens the app without crashing"
+adb shell input keyevent KEYCODE_BACK; sleep 2

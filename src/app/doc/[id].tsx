@@ -81,7 +81,7 @@ export default function DocumentScreen() {
 
   const toggleReminder = async (date: DateRow, remind: boolean) => {
     try {
-      if (remind && !(await ensurePermission())) return toast('Turn on notifications for Paperwork to get reminders.', 'danger');
+      if (remind && !(await ensurePermission())) return toast('Turn on notifications for Scanly to get reminders.', 'danger');
       await cancelAll(date.reminderIds);
       const ids = remind ? await scheduleFor(doc.title, date.kind, date.iso, leadDaysSetting.get(), doc.id) : [];
       await setDateReminders(date.id, remind, ids);

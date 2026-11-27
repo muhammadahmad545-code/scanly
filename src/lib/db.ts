@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
+import type { BackupDocument } from './backupData';
 import type { DateKind, DocType } from './extract';
 import { ftsQuery } from './query';
 
@@ -288,6 +289,64 @@ export async function deleteDocument(id: string): Promise<{ reminderIds: string[
     await d.runAsync('DELETE FROM documents WHERE id = ?', [id]);
   });
   return { reminderIds: dates.flatMap((d) => d.reminderIds) };
+}
+
+/** Every document with its pages and dates, oldest first, in the backup file's shape. */
+export async function backupDocuments(): Promise<BackupDocument[]> {
+  const database = await db();
+  const docs = await database.getAllAsync<DocRecord>(`SELECT ${DOC_COLUMNS} FROM documents d ORDER BY d.created_at`);
+  const pages = await database.getAllAsync<{ doc_id: string; name: string; thumb: string }>('SELECT doc_id, name, thumb FROM pages ORDER BY doc_id, idx');
+  const dates = (await database.getAllAsync<DateRecord>('SELECT * FROM dates ORDER BY iso')).map(toDate);
+  const pagesBy = new Map<string, { name: string; thumb: string }[]>();
+  for (const p of pages) {
+    const list = pagesBy.get(p.doc_id) ?? [];
+    list.push({ name: p.name, thumb: p.thumb || p.name });
+    pagesBy.set(p.doc_id, list);
+  }
+  const datesBy = new Map<string, BackupDocument['dates']>();
+  for (const d of dates) {
+    const list = datesBy.get(d.docId) ?? [];
+    list.push({ id: d.id, kind: d.kind, iso: d.iso, label: d.label, remind: d.remind });
+    datesBy.set(d.docId, list);
+  }
+  return docs.map((r) => ({
+    id: r.id,
+    title: r.title,
+    type: r.type,
+    notes: r.notes,
+    text: r.text,
+    amount: r.amount,
+    currency: r.currency,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    pinned: r.pinned === 1,
+    pages: pagesBy.get(r.id) ?? [],
+    dates: datesBy.get(r.id) ?? [],
+  }));
+}
+
+/**
+ * Inserts restored documents as they were (original dates, pins), in one transaction. Date ids that
+ * already exist on this phone get fresh ones. Reminders are scheduled by the caller afterwards.
+ */
+export async function insertRestored(documents: BackupDocument[]): Promise<void> {
+  await write(async (database) => {
+    for (const d of documents) {
+      await database.runAsync(
+        'INSERT INTO documents (id, title, type, notes, text, amount, currency, created_at, updated_at, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [d.id, d.title, d.type, d.notes, d.text, d.amount, d.currency, d.createdAt, d.updatedAt, d.pinned ? 1 : 0],
+      );
+      for (let i = 0; i < d.pages.length; i++) {
+        await database.runAsync('INSERT INTO pages (doc_id, idx, name, thumb) VALUES (?, ?, ?, ?)', [d.id, i, d.pages[i].name, d.pages[i].thumb]);
+      }
+      for (const x of d.dates) {
+        const taken = await database.getFirstAsync<{ id: string }>('SELECT id FROM dates WHERE id = ?', [x.id]);
+        if (taken) x.id = newId();
+        await database.runAsync('INSERT INTO dates (id, doc_id, kind, iso, label, remind, reminder_ids) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.id, d.id, x.kind, x.iso, x.label, x.remind ? 1 : 0, '[]']);
+      }
+      await database.runAsync('INSERT INTO documents_fts (doc_id, title, text, notes) VALUES (?, ?, ?, ?)', [d.id, d.title, d.text, d.notes]);
+    }
+  });
 }
 
 export async function allDates(): Promise<DateRow[]> {

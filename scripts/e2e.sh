@@ -57,3 +57,94 @@ adb shell cmd statusbar click-tile $TILE >/dev/null 2>&1; sleep 6
 shot e2e-scan-tile
 adb logcat -d | grep -q "FATAL EXCEPTION" && fail "Scan tile opens the app without crashing" || pass "Scan tile opens the app without crashing"
 adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Backup and restore: save a password-protected backup through Android's "Save to" screen, erase
+# everything, then restore from the file picker (wrong password first) and check the document, its
+# page and its searchable text all came back.
+tap_alert() { tap_text "$1" || tap_text "$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
+hide_keyboard() { adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent KEYCODE_BACK; sleep 1; }
+open_backup_file() {
+  if ! has_text "$1"; then tap_text "Show roots"; sleep 2; tap_text "Downloads" || tap_text "Download"; sleep 4; fi
+  tap_text "$1"; sleep 5
+}
+adb shell "find /sdcard/Download -name 'scanly-backup-*' -delete" >/dev/null 2>&1
+adb shell am force-stop dev.basalt.paperwork; sleep 1
+adb shell monkey -p dev.basalt.paperwork -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
+tap_text "Settings"; sleep 3
+scroll_to "Back up to a file" >/dev/null
+tap_text "Back up to a file"; sleep 2
+expect "Protect this backup?" 10 "backup asks about a password"
+tap_text "Password"; sleep 1; type_text "secret123"; sleep 1
+tap_text "Repeat password"; sleep 1; type_text "secret123"; sleep 1
+hide_keyboard
+tap_text "Save with password"; sleep 5
+shot e2e-backup-save-screen
+tap_alert "Save"; sleep 2
+expect "are in the file" 30 "backup saved through Android's Save screen"
+shot e2e-backup-saved
+tap_alert "OK"; sleep 1
+BACKUP=$(adb shell "find /sdcard/Download -name 'scanly-backup-*.zip'" 2>/dev/null | tr -d '\r' | head -1)
+if [ -n "$BACKUP" ]; then pass "backup file written ($BACKUP)"; else fail "backup file written to Downloads"; fi
+adb exec-out cat "$BACKUP" > "$OUT/backup.zip" 2>/dev/null
+python3 - "$OUT/backup.zip" <<'PY' && pass "backup holds the page and thumbnail, each encrypted" || fail "backup holds the page and thumbnail, each encrypted"
+import sys, zipfile, json
+z = zipfile.ZipFile(sys.argv[1])
+names = z.namelist()
+print(names)
+assert names[0] == 'backup.json' and names[1] == 'data.json.enc', names
+assert json.loads(z.read('backup.json'))['encrypted'] is True
+pages = [n for n in names if n.startswith('pages/')]
+assert any(n.endswith('page-1.jpg.enc') for n in pages) and any(n.endswith('page-1.thumb.jpg.enc') for n in pages), pages
+assert b'Imtiaz' not in open(sys.argv[1], 'rb').read()
+assert not z.read(pages[0]).startswith(b'\xff\xd8'), 'page stored as a plain JPEG'
+PY
+
+scroll_to "Erase all documents" >/dev/null
+tap_text "Erase all documents"; sleep 2
+tap_alert "Erase"; sleep 4
+tap_text "Library"; sleep 4
+expect_not "Imtiaz Super Market" 3 "library erased before the restore"
+
+tap_text "Settings"; sleep 3
+scroll_to "Restore from a backup" >/dev/null
+tap_text "Restore from a backup"; sleep 5
+shot e2e-restore-picker
+NAME=$(basename "${BACKUP:-scanly-backup.zip}")
+open_backup_file "$NAME"
+expect "Backup password" 15 "a protected backup asks for its password"
+type_text "wrongpass"; sleep 1
+tap_text "Open backup"; sleep 8
+expect "That password is not right" 15 "a wrong password is refused"
+adb shell input keyevent KEYCODE_MOVE_END
+for i in $(seq 1 12); do adb shell input keyevent KEYCODE_DEL; done
+type_text "secret123"; sleep 1
+tap_text "Open backup"; sleep 8
+expect "Restore this backup?" 15 "the right password opens the backup"
+shot e2e-restore-confirm
+tap_alert "Restore"; sleep 2
+expect "Restore finished" 30 "restore reports what it brought back"
+expect "1 document added" 3 "the document is restored"
+shot e2e-restore-done
+tap_alert "OK"; sleep 1
+tap_text "Library"; sleep 4
+expect "Imtiaz Super Market" 15 "the restored document is in the library"
+tap_text "Search text inside every document"; sleep 1
+type_text "kettle"; sleep 4
+expect "Imtiaz Super Market" 10 "search works on the restored text"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_text "Imtiaz Super Market"; sleep 5
+expect "Copy text" 20 "the restored document opens"
+shot e2e-restored-document
+adb logcat -d | grep -q "The stored page is damaged" && fail "the restored page decrypts on this phone" || pass "the restored page decrypts on this phone"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Restoring the same file again adds nothing.
+tap_text "Settings"; sleep 3
+scroll_to "Restore from a backup" >/dev/null
+tap_text "Restore from a backup"; sleep 5
+open_backup_file "$NAME"
+type_text "secret123"; sleep 1
+tap_text "Open backup"; sleep 8
+tap_alert "Restore"; sleep 2
+expect "0 documents added" 20 "restoring the same backup twice adds no duplicates"
+tap_alert "OK"; sleep 1

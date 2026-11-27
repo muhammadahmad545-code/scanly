@@ -10,6 +10,12 @@ Scan bills, receipts, ID cards, warranties and prescriptions. Scanly reads them 
 
 Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost every phone from the last several years. `-armeabi-v7a.apk` is for older 32-bit phones and `-x86_64.apk` for emulators and Chromebooks. Installed apps update themselves to the matching file.
 
+## What's new in 1.4
+
+- **Backup and restore for a new phone:** Settings → *Back up to a file* saves every document, page, date and your settings into one `.zip`, through Android's own "Save to" screen (Downloads, Drive, a USB stick…). On the new phone, install Scanly and use *Restore from a backup*.
+- **Password protection (recommended):** each entry is sealed with AES-256-GCM under a key derived from your password (PBKDF2-SHA256, 210,000 rounds). A wrong password is caught before anything changes. The phone's own vault key never leaves the Keystore; restored pages are re-encrypted with the new phone's key.
+- **Safe to repeat:** documents already on the phone are skipped, and reminders are set again for upcoming dates.
+
 ## What's new in 1.2
 
 - **Calmer, cleaner design:** plain surfaces, a docked tab bar, clear type and no distracting motion.
@@ -57,8 +63,9 @@ Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost e
 | Decrypted previews | Written to the cache only for display, and wiped whenever the app goes to the background |
 | Search input | Quoted before reaching the full-text index, so typed text can never be interpreted as query syntax |
 | Unsaved scans | Removed if you leave the review screen without saving |
+| Backup files | Made only when you ask. With a password, the data and every page are encrypted (AES-256-GCM, PBKDF2-SHA256); without one, the zip is readable by anyone who has it |
 
-Backups are disabled so the encrypted data never leaves the phone. The only network request Scanly makes is the update check against GitHub.
+Android's automatic cloud backup is disabled, so data only leaves the phone in a backup file you save yourself. The only network request Scanly makes is the update check against GitHub.
 
 **One dependency stated plainly:** the scanner screen is Google's ML Kit document scanner, which ships with Google Play services and is downloaded by Play services the first time it is used. On a phone without Play services, use **Import** instead; text recognition is bundled in the app and needs nothing extra.
 

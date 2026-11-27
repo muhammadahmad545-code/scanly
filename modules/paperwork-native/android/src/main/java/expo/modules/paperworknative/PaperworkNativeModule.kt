@@ -27,6 +27,29 @@ class PaperworkError(message: String, cause: Throwable? = null) : CodedException
 
 class PaperworkNativeModule : Module() {
   private var pendingScan: Promise? = null
+  private var pendingPick: Promise? = null
+
+  private fun pick(intent: android.content.Intent, promise: Promise) {
+    val activity = appContext.currentActivity ?: return promise.reject(PaperworkError("The app is not in the foreground."))
+    pendingPick?.resolve(null)
+    pendingPick = promise
+    try {
+      activity.startActivityForResult(intent, PICK_REQUEST)
+    } catch (e: Exception) {
+      pendingPick = null
+      promise.reject(PaperworkError("No file app on this phone can open a backup.", e))
+    }
+  }
+
+  private fun <T> backupCall(block: () -> T): T = try {
+    block()
+  } catch (e: Backup.NeedsPassword) {
+    throw CodedException("ERR_NEEDS_PASSWORD", e.message, null)
+  } catch (e: Backup.WrongPassword) {
+    throw CodedException("ERR_WRONG_PASSWORD", e.message, null)
+  } catch (e: Backup.Invalid) {
+    throw PaperworkError(e.message ?: "This is not a Scanly backup file.")
+  }
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -67,6 +90,13 @@ class PaperworkNativeModule : Module() {
     }
 
     OnActivityResult { _, payload ->
+      if (payload.requestCode == PICK_REQUEST) {
+        val promise = pendingPick ?: return@OnActivityResult
+        pendingPick = null
+        val uri = payload.data?.data
+        promise.resolve(if (payload.resultCode == Activity.RESULT_OK && uri != null) uri.toString() else null)
+        return@OnActivityResult
+      }
       if (payload.requestCode != SCAN_REQUEST) return@OnActivityResult
       val pages = if (payload.resultCode == Activity.RESULT_OK)
         GmsDocumentScanningResult.fromActivityResultIntent(payload.data)?.pages?.map { it.imageUri.toString() } ?: emptyList()
@@ -79,6 +109,38 @@ class PaperworkNativeModule : Module() {
         // The app was killed while the camera was open: keep the result for the next launch.
         prefs().edit().putString("pendingScan", JSONArray(pages).toString()).apply()
       }
+    }
+
+    /** Android's "Save to" screen. Resolves to a content URI, or null when cancelled. */
+    AsyncFunction("pickBackupDestination") { name: String, promise: Promise ->
+      pick(
+        android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+          .setType("application/zip").putExtra(android.content.Intent.EXTRA_TITLE, name),
+        promise
+      )
+    }
+
+    /** Android's file picker for a backup. Resolves to a content URI, or null when cancelled. */
+    AsyncFunction("pickBackupFile") { promise: Promise ->
+      pick(
+        android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*")
+          .putExtra(android.content.Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")),
+        promise
+      )
+    }
+
+    AsyncFunction("exportBackup") { uri: String, dataJson: String, pageNames: List<String>, password: String? ->
+      val (pages, missing) = backupCall { Backup.write(context, Uri.parse(uri), dataJson, pageNames, password) }
+      mapOf("pages" to pages, "missing" to missing)
+    }
+
+    /** Rejects with ERR_NEEDS_PASSWORD or ERR_WRONG_PASSWORD for protected backups. */
+    AsyncFunction("inspectBackup") { uri: String, password: String? ->
+      backupCall { Backup.inspect(context, Uri.parse(uri), password) }
+    }
+
+    AsyncFunction("restoreBackupPages") { uri: String, password: String?, docIds: List<String> ->
+      backupCall { Backup.restorePages(context, Uri.parse(uri), password, docIds.toSet()) }
     }
 
     Function("hasPendingScan") { prefs().contains("pendingScan") }
@@ -228,5 +290,6 @@ class PaperworkNativeModule : Module() {
 
   companion object {
     private const val SCAN_REQUEST = 6401
+    private const val PICK_REQUEST = 6402
   }
 }

@@ -28,6 +28,16 @@ declare class PaperworkNativeModule extends NativeModule {
   setWidgetData(json: string, locked: boolean): void;
   /** Add Scan and Import to the launcher icon's long-press menu. */
   installShortcuts(): boolean;
+  /** Android's "Save to" screen. Null when cancelled. */
+  pickBackupDestination(name: string): Promise<string | null>;
+  /** Android's file picker. Null when cancelled. */
+  pickBackupFile(): Promise<string | null>;
+  /** Writes the backup zip: the data JSON plus every named page, decrypted from the vault. */
+  exportBackup(uri: string, dataJson: string, pageNames: string[], password: string | null): Promise<{ pages: number; missing: number }>;
+  /** Returns the backup's data JSON. Rejects with ERR_NEEDS_PASSWORD or ERR_WRONG_PASSWORD. */
+  inspectBackup(uri: string, password: string | null): Promise<string>;
+  /** Stores the pages of these documents in this phone's vault. Returns how many files were restored. */
+  restoreBackupPages(uri: string, password: string | null, docIds: string[]): Promise<number>;
 }
 
 export default requireNativeModule<PaperworkNativeModule>('PaperworkNative');

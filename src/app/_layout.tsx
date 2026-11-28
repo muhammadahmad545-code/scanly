@@ -35,7 +35,7 @@ function openDocFromUrl(url: unknown) {
 }
 
 function Navigator() {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, reduceMotion } = useTheme();
   const lock = useLock();
   const [onboarded, setOnboarded] = onboardedSetting.use();
   const [locked] = lockSetting.use();
@@ -76,7 +76,7 @@ function Navigator() {
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: reduceMotion ? 'fade' : 'slide_from_right' }} />
     </>
   );
 }

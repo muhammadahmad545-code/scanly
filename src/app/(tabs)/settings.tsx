@@ -1,4 +1,4 @@
-import { Button, Card, Chip, Hero, ListItem, Screen, SectionTitle, SegmentedControl, TAB_BAR_SPACE, Text, Toggle, UpdateCard, themePreference, toMessage, useTheme, useToast, useUpdater } from '@basalt/core';
+import { Button, Card, Chip, Hero, ListItem, Screen, SectionTitle, TAB_BAR_SPACE, Text, Toggle, UpdateCard, themePreference, toMessage, useTheme, useToast, useUpdater } from '@basalt/core';
 import { canUseLock, useLock } from '@basalt/core/src/lock/LockGate';
 import ArchiveRestore from 'lucide-react-native/icons/archive-restore';
 import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
@@ -11,6 +11,8 @@ import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Trash2 from 'lucide-react-native/icons/trash';
+import Palette from 'lucide-react-native/icons/palette';
+import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, View } from 'react-native';
 import { PasswordDialog } from '../../components/PasswordDialog';
@@ -21,16 +23,13 @@ import { allReminderIds, wipeAll } from '../../lib/db';
 import { cancelAll } from '../../lib/reminders';
 import { REPO_URL, UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting } from '../../lib/settings';
 
-const THEMES = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-] as const;
+const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
 
 export default function Settings() {
   const { spacing } = useTheme();
+  const router = useRouter();
   const toast = useToast();
-  const [theme, setTheme] = themePreference.use();
+  const [theme] = themePreference.use();
   const [lock, setLock] = lockSetting.use();
   const [lead, setLead] = leadDaysSetting.use();
   const updater = useUpdater({ source: UPDATE_SOURCE, auto: false });
@@ -198,7 +197,9 @@ export default function Settings() {
       </Card>
 
       <SectionTitle title="Appearance" />
-      <SegmentedControl options={THEMES} value={theme} onChange={setTheme} />
+      <Card style={{ paddingVertical: spacing.xs }}>
+        <ListItem title="Appearance" subtitle={`${THEME_LABEL[theme]} theme · colour, font, text size, layout and motion`} icon={Palette} chevron onPress={() => router.push('/appearance')} />
+      </Card>
 
       <SectionTitle title="Updates" />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

@@ -63,6 +63,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 # page and its searchable text all came back.
 tap_alert() { tap_text "$1" || tap_text "$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
 hide_keyboard() { adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent KEYCODE_BACK; sleep 1; }
+# Scroll until the text is on screen, then a little further so it is clear of the floating tab bar.
+reach() { scroll_to "$1" >/dev/null; adb shell input swipe 160 420 160 270 300; sleep 1; }
 open_backup_file() {
   if ! has_text "$1"; then tap_text "Show roots"; sleep 2; tap_text "Downloads" || tap_text "Download"; sleep 4; fi
   tap_text "$1"; sleep 5
@@ -71,7 +73,7 @@ adb shell "find /sdcard/Download -name 'scanly-backup-*' -delete" >/dev/null 2>&
 adb shell am force-stop dev.basalt.paperwork; sleep 1
 adb shell monkey -p dev.basalt.paperwork -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
 tap_text "Settings"; sleep 3
-scroll_to "Back up to a file" >/dev/null
+reach "Back up to a file"
 tap_text "Back up to a file"; sleep 2
 expect "Protect this backup?" 10 "backup asks about a password"
 tap_text "Password"; sleep 1; type_text "secret123"; sleep 1
@@ -99,14 +101,14 @@ assert b'Imtiaz' not in open(sys.argv[1], 'rb').read()
 assert not z.read(pages[0]).startswith(b'\xff\xd8'), 'page stored as a plain JPEG'
 PY
 
-scroll_to "Erase all documents" >/dev/null
+reach "Erase all documents"
 tap_text "Erase all documents"; sleep 2
 tap_alert "Erase"; sleep 4
 tap_text "Library"; sleep 4
 expect_not "Imtiaz Super Market" 3 "library erased before the restore"
 
 tap_text "Settings"; sleep 3
-scroll_to "Restore from a backup" >/dev/null
+reach "Restore from a backup"
 tap_text "Restore from a backup"; sleep 5
 shot e2e-restore-picker
 NAME=$(basename "${BACKUP:-scanly-backup.zip}")
@@ -140,7 +142,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # Restoring the same file again adds nothing.
 tap_text "Settings"; sleep 3
-scroll_to "Restore from a backup" >/dev/null
+reach "Restore from a backup"
 tap_text "Restore from a backup"; sleep 5
 open_backup_file "$NAME"
 type_text "secret123"; sleep 1

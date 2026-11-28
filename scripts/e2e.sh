@@ -189,6 +189,7 @@ is_selected_desc() {
 }
 adb shell am force-stop $PKG; sleep 1
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
+wait_contains "Settings" 20 >/dev/null
 tap_text "Settings"; sleep 3
 tap_desc "Appearance" || { scroll_to "Appearance" >/dev/null; tap_text "Appearance"; }
 sleep 3
@@ -207,6 +208,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 shot e2e-appearance-applied
 adb shell am force-stop $PKG; sleep 1
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
+wait_contains "Settings" 20 >/dev/null
 tap_text "Settings"; sleep 3
 tap_desc "Appearance" || { scroll_to "Appearance" >/dev/null; tap_text "Appearance"; }
 sleep 3

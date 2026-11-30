@@ -1,13 +1,10 @@
-import { Button, Card, Chip, Hero, ListItem, Screen, SectionTitle, TAB_BAR_SPACE, Text, Toggle, UpdateCard, themePreference, toMessage, useTheme, useToast, useUpdater } from '@basalt/core';
+import { Button, Card, Chip, Hero, ListItem, Screen, SectionTitle, TAB_BAR_SPACE, Text, Toggle, UpdatesSection, themePreference, toMessage, useTheme, useToast, useUpdater } from '@basalt/core';
 import { canUseLock, useLock } from '@basalt/core/src/lock/LockGate';
 import ArchiveRestore from 'lucide-react-native/icons/archive-restore';
 import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
-import * as Linking from 'expo-linking';
-import Code from 'lucide-react-native/icons/code';
 import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
 import LayoutGrid from 'lucide-react-native/icons/layout-grid';
 import PanelTop from 'lucide-react-native/icons/panel-top';
-import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Trash2 from 'lucide-react-native/icons/trash';
@@ -21,7 +18,7 @@ import { inspect, restore, saveBackup } from '../../lib/backup';
 import { Native } from '../../lib/capture';
 import { allReminderIds, wipeAll } from '../../lib/db';
 import { cancelAll } from '../../lib/reminders';
-import { REPO_URL, UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting } from '../../lib/settings';
+import { UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting } from '../../lib/settings';
 
 const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
 
@@ -202,16 +199,7 @@ export default function Settings() {
       </Card>
 
       <SectionTitle title="Updates" />
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong">Version {updater.currentVersion}</Text>
-          <Text variant="caption" color="textMuted">
-            Updates come from this app’s GitHub releases.
-          </Text>
-        </View>
-        <Button label="Check" icon={RefreshCw} variant="secondary" loading={updater.state.phase === 'checking'} onPress={() => void updater.check()} />
-      </Card>
-      <UpdateCard updater={updater} />
+      <UpdatesSection updater={updater} />
 
       <Card style={{ paddingVertical: spacing.xs }}>
         <ListItem
@@ -221,7 +209,6 @@ export default function Settings() {
           iconTone="success"
         />
         <ListItem title="Show the introduction again" icon={Sparkles} chevron onPress={() => onboardedSetting.set(false)} />
-        <ListItem title="Source code" subtitle="MIT licensed on GitHub" icon={Code} chevron onPress={() => void Linking.openURL(REPO_URL)} />
       </Card>
       <Button label="Erase all documents" icon={Trash2} variant="danger" onPress={wipe} />
       <PasswordDialog

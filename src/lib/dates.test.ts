@@ -24,3 +24,17 @@ test('search input cannot inject FTS syntax', () => {
   assert.equal(ftsQuery('a" OR 1=1 --'), '"a"* "OR"* "11"*');
   assert.equal(ftsQuery('*** ()'), null);
 });
+
+import { reminderTime as remindAt } from './dates';
+
+test('reminders arrive at the chosen time of day, any number of days before', () => {
+  const at = remindAt('2026-12-20', 10, { hour: 18, minute: 30 });
+  assert.equal(at.getFullYear(), 2026);
+  assert.equal(at.getMonth(), 11);
+  assert.equal(at.getDate(), 10);
+  assert.equal(at.getHours(), 18);
+  assert.equal(at.getMinutes(), 30);
+  // The default stays 9:00, and 0 days means on the day itself.
+  assert.equal(remindAt('2026-12-20', 0).getHours(), 9);
+  assert.equal(remindAt('2026-12-20', 0).getDate(), 20);
+});

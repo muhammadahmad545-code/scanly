@@ -33,6 +33,8 @@ export interface DateRow {
   iso: string;
   label: string;
   remind: boolean;
+  /** Marked done (paid, renewed): no reminders, and it leaves Upcoming. */
+  done: boolean;
   reminderIds: string[];
   docTitle?: string;
   docType?: DocType;
@@ -79,6 +81,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE pages ADD COLUMN thumb TEXT NOT NULL DEFAULT '';
    ALTER TABLE documents ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
    CREATE INDEX IF NOT EXISTS documents_created ON documents (pinned DESC, created_at DESC);`,
+  // 3: a date can be marked done (bill paid, card renewed), which stops its reminders
+  `ALTER TABLE dates ADD COLUMN done INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 let opening: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -164,6 +168,7 @@ interface DateRecord {
   iso: string;
   label: string;
   remind: number;
+  done?: number;
   reminder_ids: string;
   doc_title?: string;
   doc_type?: DocType;
@@ -177,19 +182,20 @@ const toDate = (r: DateRecord): DateRow => {
   } catch {
     ids = [];
   }
-  return { id: r.id, docId: r.doc_id, kind: r.kind, iso: r.iso, label: r.label, remind: r.remind === 1, reminderIds: ids, docTitle: r.doc_title, docType: r.doc_type };
+  return { id: r.id, docId: r.doc_id, kind: r.kind, iso: r.iso, label: r.label, remind: r.remind === 1, done: r.done === 1, reminderIds: ids, docTitle: r.doc_title, docType: r.doc_type };
 };
 
-export type SortOrder = 'newest' | 'oldest' | 'title' | 'expiring';
+export type SortOrder = 'newest' | 'oldest' | 'title' | 'expiring' | 'amount';
 
 const ORDER: Record<SortOrder, string> = {
   newest: 'd.pinned DESC, d.created_at DESC',
   oldest: 'd.pinned DESC, d.created_at ASC',
   title: 'd.pinned DESC, d.title COLLATE NOCASE ASC',
+  amount: 'd.pinned DESC, d.amount IS NULL, d.amount DESC, d.created_at DESC',
   // Soonest upcoming expiry, due or warranty date first; documents without one go last.
   expiring: `d.pinned DESC,
-    (SELECT MIN(iso) FROM dates x WHERE x.doc_id = d.id AND x.kind IN ('expiry', 'due', 'warranty') AND x.iso >= date('now', 'localtime')) IS NULL,
-    (SELECT MIN(iso) FROM dates x WHERE x.doc_id = d.id AND x.kind IN ('expiry', 'due', 'warranty') AND x.iso >= date('now', 'localtime')) ASC,
+    (SELECT MIN(iso) FROM dates x WHERE x.doc_id = d.id AND x.kind IN ('expiry', 'due', 'warranty') AND x.done = 0 AND x.iso >= date('now', 'localtime')) IS NULL,
+    (SELECT MIN(iso) FROM dates x WHERE x.doc_id = d.id AND x.kind IN ('expiry', 'due', 'warranty') AND x.done = 0 AND x.iso >= date('now', 'localtime')) ASC,
     d.created_at DESC`,
 };
 
@@ -306,7 +312,7 @@ export async function backupDocuments(): Promise<BackupDocument[]> {
   const datesBy = new Map<string, BackupDocument['dates']>();
   for (const d of dates) {
     const list = datesBy.get(d.docId) ?? [];
-    list.push({ id: d.id, kind: d.kind, iso: d.iso, label: d.label, remind: d.remind });
+    list.push({ id: d.id, kind: d.kind, iso: d.iso, label: d.label, remind: d.remind, ...(d.done ? { done: true } : {}) });
     datesBy.set(d.docId, list);
   }
   return docs.map((r) => ({
@@ -342,7 +348,7 @@ export async function insertRestored(documents: BackupDocument[]): Promise<void>
       for (const x of d.dates) {
         const taken = await database.getFirstAsync<{ id: string }>('SELECT id FROM dates WHERE id = ?', [x.id]);
         if (taken) x.id = newId();
-        await database.runAsync('INSERT INTO dates (id, doc_id, kind, iso, label, remind, reminder_ids) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.id, d.id, x.kind, x.iso, x.label, x.remind ? 1 : 0, '[]']);
+        await database.runAsync('INSERT INTO dates (id, doc_id, kind, iso, label, remind, done, reminder_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [x.id, d.id, x.kind, x.iso, x.label, x.remind ? 1 : 0, x.done ? 1 : 0, '[]']);
       }
       await database.runAsync('INSERT INTO documents_fts (doc_id, title, text, notes) VALUES (?, ?, ?, ?)', [d.id, d.title, d.text, d.notes]);
     }
@@ -353,7 +359,21 @@ export async function allDates(): Promise<DateRow[]> {
   const database = await db();
   const rows = await database.getAllAsync<DateRecord>(
     `SELECT dt.*, d.title AS doc_title, d.type AS doc_type FROM dates dt JOIN documents d ON d.id = dt.doc_id
-     WHERE dt.kind IN ('expiry', 'due', 'warranty') ORDER BY dt.iso`,
+     WHERE dt.kind IN ('expiry', 'due', 'warranty') AND dt.done = 0 ORDER BY dt.iso`,
+  );
+  return rows.map(toDate);
+}
+
+/** Marks a date done (bill paid, card renewed) or not done. The caller cancels or restores reminders. */
+export async function setDateDone(dateId: string, done: boolean): Promise<void> {
+  await write((database) => database.runAsync('UPDATE dates SET done = ? WHERE id = ?', [done ? 1 : 0, dateId]).then(() => undefined));
+}
+
+/** Every date with a reminder on, with its document's title, to re-plan after a settings change. */
+export async function remindedDates(): Promise<DateRow[]> {
+  const database = await db();
+  const rows = await database.getAllAsync<DateRecord>(
+    'SELECT dt.*, d.title AS doc_title, d.type AS doc_type FROM dates dt JOIN documents d ON d.id = dt.doc_id WHERE dt.remind = 1 AND dt.done = 0',
   );
   return rows.map(toDate);
 }
@@ -390,7 +410,7 @@ export async function insights(): Promise<Insights> {
       )
     : [];
   const year = new Date().getFullYear();
-  const expiring = await database.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM dates WHERE kind IN ('expiry', 'warranty') AND iso >= ? AND iso <= ?", [
+  const expiring = await database.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM dates WHERE kind IN ('expiry', 'warranty') AND done = 0 AND iso >= ? AND iso <= ?", [
     new Date().toISOString().slice(0, 10),
     `${year}-12-31`,
   ]);

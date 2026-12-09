@@ -40,9 +40,10 @@ export function Stepper({ value, onChange, min, max, step = 1, format = String, 
     </Pressable>
   );
   return (
-    <View accessible accessibilityLabel={`${label}: ${format(value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+    // Not one grouped element: TalkBack users must be able to reach the − and + buttons.
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       {button(Minus, -step, 'Decrease')}
-      <Text variant="heading" align="center" style={{ minWidth: 64, fontVariant: ['tabular-nums'] }}>
+      <Text variant="heading" align="center" accessibilityLabel={`${label}: ${format(value)}`} style={{ minWidth: 64, fontVariant: ['tabular-nums'] }}>
         {format(value)}
       </Text>
       {button(Plus, step, 'Increase')}

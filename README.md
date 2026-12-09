@@ -10,6 +10,14 @@ Scan bills, receipts, ID cards, warranties and prescriptions. Scanly reads them 
 
 Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost every phone from the last several years. `-armeabi-v7a.apk` is for older 32-bit phones and `-x86_64.apk` for emulators and Chromebooks. Installed apps update themselves to the matching file.
 
+## What's new in 1.7
+
+- **Mark a bill paid or a card renewed:** on a document's dates, *Mark paid* / *Mark renewed* / *Mark done* turns that date's reminders off and takes it off Upcoming and the widget. *Not paid yet* brings it back.
+- **Reminders when you want them:** any heads-up from the day itself up to 60 days before (not only 1, 3, 7, 14 or 30), at any time of day (not only 9:00). Changing either moves every reminder that is already on.
+- **Sort by highest amount** in the Library.
+- Clearer labels: the image button says *Page 1* when a document has several pages, and the reminder note shows your own time and lead.
+- Accessibility: the number steppers' − and + buttons can now be reached with TalkBack.
+
 ## What's new in 1.6
 
 - **Updates keep going in the background:** after you tap Update you can leave the app or let the phone sleep; the download continues (progress is in the notification shade) and a notification says when it is ready to install. Opening the app picks it up where it is.

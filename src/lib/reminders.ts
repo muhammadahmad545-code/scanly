@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { reminderTime } from './dates';
+import { remindedDates, setDateReminders } from './db';
+import { leadDaysSetting, reminderAtSetting } from './settings';
 import type { DateKind } from './extract';
 
 const CHANNEL = 'paperwork-reminders';
@@ -28,7 +30,7 @@ export async function scheduleFor(docTitle: string, kind: DateKind, iso: string,
   const ids: string[] = [];
   const when = [...new Set([leadDays, 0])];
   for (const daysBefore of when) {
-    const at = reminderTime(iso, daysBefore);
+    const at = reminderTime(iso, daysBefore, reminderAtSetting.get());
     if (at.getTime() <= Date.now()) continue;
     const id = await Notifications.scheduleNotificationAsync({
       content: {
@@ -51,4 +53,14 @@ export async function reschedule(oldIds: string[], docTitle: string, kind: DateK
 
 export async function cancelAll(ids: string[]): Promise<void> {
   await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
+}
+
+/** Re-plans every reminder that is on, after the lead days or the time of day changed. */
+export async function rescheduleAll(): Promise<number> {
+  const dates = await remindedDates();
+  for (const d of dates) {
+    const ids = await reschedule(d.reminderIds, d.docTitle ?? 'Document', d.kind, d.iso, leadDaysSetting.get(), d.docId);
+    await setDateReminders(d.id, true, ids);
+  }
+  return dates.length;
 }

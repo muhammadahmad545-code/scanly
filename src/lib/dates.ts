@@ -36,8 +36,12 @@ export function tone(days: number): 'danger' | 'warning' | 'textMuted' {
   return 'textMuted';
 }
 
-/** Local midnight-based date at 9:00 for an ISO day, minus `daysBefore`. */
-export function reminderTime(iso: string, daysBefore: number): Date {
+/** The reminder moment for an ISO day, `daysBefore` days earlier, at the chosen time (9:00 by default). */
+export function reminderTime(iso: string, daysBefore: number, at: { hour: number; minute: number } = { hour: 9, minute: 0 }): Date {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d - daysBefore, 9, 0, 0);
+  return new Date(y, m - 1, d - daysBefore, at.hour, at.minute, 0);
+}
+
+export function clockText(at: { hour: number; minute: number }): string {
+  return new Date(2000, 0, 1, at.hour, at.minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }

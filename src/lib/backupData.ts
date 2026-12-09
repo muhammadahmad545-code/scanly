@@ -13,7 +13,7 @@ export interface BackupDocument {
   updatedAt: number;
   pinned: boolean;
   pages: { name: string; thumb: string }[];
-  dates: { id: string; kind: DateKind; iso: string; label: string; remind: boolean }[];
+  dates: { id: string; kind: DateKind; iso: string; label: string; remind: boolean; done?: boolean }[];
 }
 
 export interface BackupData {
@@ -28,7 +28,7 @@ export interface BackupData {
 
 const TYPES: DocType[] = ['receipt', 'bill', 'invoice', 'id', 'warranty', 'prescription', 'document'];
 const KINDS: DateKind[] = ['expiry', 'due', 'warranty', 'issued', 'other'];
-const SORTS = ['newest', 'oldest', 'title', 'expiring'];
+const SORTS = ['newest', 'oldest', 'title', 'expiring', 'amount'];
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
@@ -59,7 +59,7 @@ function cleanDocument(raw: unknown, now: number): BackupDocument | null {
     .map((x) => {
       const o = (x ?? {}) as Record<string, unknown>;
       if (typeof o.id !== 'string' || !ID.test(o.id) || !KINDS.includes(o.kind as DateKind) || typeof o.iso !== 'string' || !ISO_DAY.test(o.iso)) return null;
-      return { id: o.id, kind: o.kind as DateKind, iso: o.iso, label: str(o.label), remind: o.remind === true };
+      return { id: o.id, kind: o.kind as DateKind, iso: o.iso, label: str(o.label), remind: o.remind === true, ...(o.done === true ? { done: true } : {}) };
     })
     .filter((x): x is BackupDocument['dates'][number] => x !== null);
   const createdAt = time(d.createdAt, now);

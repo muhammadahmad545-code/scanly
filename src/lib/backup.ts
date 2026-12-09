@@ -50,7 +50,7 @@ export async function restore(uri: string, password: string | null, data: Backup
   leadDaysSetting.set(data.settings.leadDays);
   sortSetting.set(data.settings.sort as ReturnType<typeof sortSetting.get>);
   let reminders = 0;
-  const wanted = add.flatMap((d) => d.dates.filter((x) => x.remind).map((x) => ({ doc: d, date: x })));
+  const wanted = add.flatMap((d) => d.dates.filter((x) => x.remind && !x.done).map((x) => ({ doc: d, date: x })));
   if (wanted.length > 0 && (await ensurePermission().catch(() => false))) {
     for (const { doc, date } of wanted) {
       try {

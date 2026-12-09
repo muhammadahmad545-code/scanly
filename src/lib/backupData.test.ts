@@ -75,3 +75,8 @@ test('the page list includes thumbnails once', () => {
 test('backup file names carry the local date', () => {
   assert.equal(backupFileName(new Date(2026, 0, 9)), 'scanly-backup-2026-01-09.zip');
 });
+
+test('a date marked done stays done through a backup', () => {
+  const data = parseBackupData(file([doc('d4', { dates: [{ id: 'x1', kind: 'due', iso: '2027-01-02', label: '', remind: false, done: true }, { id: 'x2', kind: 'expiry', iso: '2028-01-02', label: '', remind: true }] })]));
+  assert.deepEqual(data.documents[0].dates.map((d) => [d.id, d.done === true]), [['x1', true], ['x2', false]]);
+});

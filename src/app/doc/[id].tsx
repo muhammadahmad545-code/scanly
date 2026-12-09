@@ -18,13 +18,13 @@ import { DateField } from '../../components/DateField';
 import { PageImage } from '../../components/PageImage';
 import { PageViewer } from '../../components/PageViewer';
 import { Native } from '../../lib/capture';
-import { KIND_LABELS } from '../../lib/dates';
-import { addDate, deleteDocument, getDocument, newId, removeDate, setDateReminders, setPinned, updateDocument } from '../../lib/db';
+import { KIND_LABELS, clockText } from '../../lib/dates';
+import { addDate, deleteDocument, getDocument, newId, removeDate, setDateDone, setDateReminders, setPinned, updateDocument } from '../../lib/db';
 import type { DateRow, DocumentRow, PageRow } from '../../lib/db';
 import { TYPE_LABELS, toIso } from '../../lib/extract';
 import type { DateKind, DocType } from '../../lib/extract';
 import { cancelAll, ensurePermission, reschedule, scheduleFor } from '../../lib/reminders';
-import { leadDaysSetting } from '../../lib/settings';
+import { leadDaysSetting, reminderAtSetting } from '../../lib/settings';
 
 type Data = { doc: DocumentRow; pages: PageRow[]; dates: DateRow[] };
 
@@ -86,6 +86,21 @@ export default function DocumentScreen() {
       const ids = remind ? await scheduleFor(doc.title, date.kind, date.iso, leadDaysSetting.get(), doc.id) : [];
       await setDateReminders(date.id, remind, ids);
       await load();
+    } catch (error) {
+      toast(toMessage(error), 'danger');
+    }
+  };
+
+  // A paid bill or renewed card stops nagging: its reminders are cancelled and it leaves Upcoming.
+  const markDone = async (date: DateRow, done: boolean) => {
+    try {
+      if (done) {
+        await cancelAll(date.reminderIds);
+        await setDateReminders(date.id, false, []);
+      }
+      await setDateDone(date.id, done);
+      await load();
+      toast(done ? 'Marked done. Its reminders are off.' : 'Back on the Upcoming list. Turn its reminder on if you need it.', 'success');
     } catch (error) {
       toast(toMessage(error), 'danger');
     }
@@ -206,7 +221,7 @@ export default function DocumentScreen() {
 
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button label="PDF" icon={FileDown} loading={busy === 'pdf'} onPress={() => void share('pdf')} style={{ flex: 1 }} />
-        <Button label="Image" icon={ImageDown} variant="secondary" loading={busy === 'page'} onPress={() => void share('page')} style={{ flex: 1 }} />
+        <Button label={pages.length > 1 ? 'Page 1' : 'Image'} icon={ImageDown} variant="secondary" loading={busy === 'page'} onPress={() => void share('page')} style={{ flex: 1 }} />
         <Button label="Edit" icon={Pencil} variant="secondary" onPress={() => setEditing(!editing)} style={{ flex: 1 }} />
       </View>
 
@@ -256,7 +271,7 @@ export default function DocumentScreen() {
       {dates.length > 0 ? (
         <Card style={{ paddingVertical: spacing.xs }}>
           {dates.map((d) => (
-            <DateEditor key={d.id} value={d} editableKind={false} onRemove={() => deleteDate(d)} onChange={(next) => (next.remind !== d.remind ? void toggleReminder(d, next.remind) : undefined)} />
+            <DateEditor key={d.id} value={d} editableKind={false} onRemove={() => deleteDate(d)} onDone={(done) => void markDone(d, done)} onChange={(next) => (next.remind !== d.remind ? void toggleReminder(d, next.remind) : undefined)} />
           ))}
         </Card>
       ) : !adding ? (
@@ -264,8 +279,8 @@ export default function DocumentScreen() {
           No dates on this document. Add one to get reminders.
         </Text>
       ) : null}
-      {dates.some((d) => d.remind) ? (
-        <Badge label={`Reminders at 9:00, ${leadDaysSetting.get()} days before and on the day`} tone="muted" />
+      {dates.some((d) => d.remind && !d.done) ? (
+        <Badge label={leadDaysSetting.get() > 0 ? `Reminders at ${clockText(reminderAtSetting.get())}, ${leadDaysSetting.get()} day${leadDaysSetting.get() === 1 ? '' : 's'} before and on the day` : `Reminder at ${clockText(reminderAtSetting.get())} on the day`} tone="muted" />
       ) : null}
 
       <SectionTitle title="Text" action={doc.text ? (showText ? 'Hide' : 'Show all') : undefined} onAction={() => setShowText(!showText)} />

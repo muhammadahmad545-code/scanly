@@ -10,21 +10,23 @@ export interface EditableDate {
   iso: string;
   label: string;
   remind: boolean;
+  done?: boolean;
 }
 
 const REMINDABLE: DateKind[] = ['expiry', 'due', 'warranty'];
 
-export function DateEditor({ value, onChange, onRemove, editableKind = true }: { value: EditableDate; onChange: (d: EditableDate) => void; onRemove?: () => void; editableKind?: boolean }) {
+export function DateEditor({ value, onChange, onRemove, onDone, editableKind = true }: { value: EditableDate; onChange: (d: EditableDate) => void; onRemove?: () => void; onDone?: (done: boolean) => void; editableKind?: boolean }) {
   const { spacing } = useTheme();
   const days = daysUntil(value.iso);
-  const canRemind = REMINDABLE.includes(value.kind) && days >= 0;
+  const canRemind = REMINDABLE.includes(value.kind) && days >= 0 && !value.done;
+  const doneLabel = value.kind === 'due' ? 'Paid' : value.kind === 'expiry' ? 'Renewed' : 'Done';
   return (
     <View style={{ gap: spacing.sm, paddingVertical: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong">{formatIso(value.iso)}</Text>
-          <Text variant="caption" color={REMINDABLE.includes(value.kind) ? tone(days) : 'textMuted'}>
-            {KIND_LABELS[value.kind]} · {relativeDays(days)}
+          <Text variant="caption" color={value.done ? 'success' : REMINDABLE.includes(value.kind) ? tone(days) : 'textMuted'}>
+            {value.done ? `${KIND_LABELS[value.kind]} · marked ${doneLabel.toLowerCase()}` : `${KIND_LABELS[value.kind]} · ${relativeDays(days)}`}
             {value.label ? ` · ${value.label}` : ''}
           </Text>
         </View>
@@ -37,9 +39,12 @@ export function DateEditor({ value, onChange, onRemove, editableKind = true }: {
         ))}
         {onRemove ? <Chip label="Remove" tone="danger" onPress={onRemove} /> : null}
       </View>
-      ) : onRemove ? (
-        <View style={{ flexDirection: 'row' }}>
-          <Chip label="Remove" tone="danger" onPress={onRemove} />
+      ) : onRemove || onDone ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+          {onDone && REMINDABLE.includes(value.kind) ? (
+            <Chip label={value.done ? `Not ${doneLabel.toLowerCase()} yet` : `Mark ${doneLabel.toLowerCase()}`} tone="success" onPress={() => onDone(!value.done)} />
+          ) : null}
+          {onRemove ? <Chip label="Remove" tone="danger" onPress={onRemove} /> : null}
         </View>
       ) : null}
     </View>

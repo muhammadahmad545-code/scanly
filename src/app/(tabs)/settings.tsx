@@ -17,8 +17,10 @@ import type { BackupData } from '../../lib/backupData';
 import { inspect, restore, saveBackup } from '../../lib/backup';
 import { Native } from '../../lib/capture';
 import { allReminderIds, wipeAll } from '../../lib/db';
-import { cancelAll } from '../../lib/reminders';
-import { UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting } from '../../lib/settings';
+import { Stepper, TimeField } from '../../components/Stepper';
+import { clockText } from '../../lib/dates';
+import { cancelAll, rescheduleAll } from '../../lib/reminders';
+import { UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting, reminderAtSetting } from '../../lib/settings';
 
 const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
 
@@ -29,6 +31,16 @@ export default function Settings() {
   const [theme] = themePreference.use();
   const [lock, setLock] = lockSetting.use();
   const [lead, setLead] = leadDaysSetting.use();
+  const [at, setAt] = reminderAtSetting.use();
+  // Reminders already turned on move to the new day and time straight away.
+  const replan = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changeReminders = (next: () => void) => {
+    next();
+    if (replan.current) clearTimeout(replan.current);
+    replan.current = setTimeout(() => {
+      rescheduleAll().catch(() => toast('Some reminders could not be moved. Turn them off and on again.', 'danger'));
+    }, 800);
+  };
   const updater = useUpdater({ source: UPDATE_SOURCE, auto: false });
   const appLock = useLock();
   const [busy, setBusy] = React.useState<'save' | 'restore' | null>(null);
@@ -159,13 +171,24 @@ export default function Settings() {
       <SectionTitle title="Reminders" />
       <Card style={{ gap: spacing.sm }}>
         <Text variant="caption" color="textMuted">
-          Heads-up before an expiry, due or warranty date, plus one on the day. Applies to reminders you turn on from now.
+          A heads-up before an expiry, due or warranty date, plus one on the day. Changes apply to every reminder that is on.
         </Text>
+        <Text variant="bodyStrong">Heads-up</Text>
+        <Stepper
+          label="Days before"
+          value={lead}
+          min={0}
+          max={60}
+          format={(d) => (d === 0 ? 'Only on the day' : `${d} day${d === 1 ? '' : 's'} before`)}
+          onChange={(d) => changeReminders(() => setLead(d))}
+        />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
           {[1, 3, 7, 14, 30].map((d) => (
-            <Chip key={d} label={`${d} day${d === 1 ? '' : 's'} before`} selected={lead === d} onPress={() => setLead(d)} />
+            <Chip key={d} label={`${d} day${d === 1 ? '' : 's'}`} selected={lead === d} onPress={() => changeReminders(() => setLead(d))} />
           ))}
         </View>
+        <Text variant="bodyStrong">Time of day · {clockText(at)}</Text>
+        <TimeField label="Reminder" minutes={at.hour * 60 + at.minute} onChange={(m) => changeReminders(() => setAt({ hour: Math.floor(m / 60), minute: m % 60 }))} />
       </Card>
 
       <SectionTitle title="Backup" />

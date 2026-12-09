@@ -170,6 +170,7 @@ export default function Library() {
               ['oldest', 'Oldest'],
               ['title', 'A–Z'],
               ['expiring', 'Expiring soon'],
+              ['amount', 'Highest amount'],
             ] as const
           ).map(([value, label]) => (
             <Chip key={value} label={label} selected={sort === value} onPress={() => setSort(value)} />

@@ -275,3 +275,25 @@ expect "Install update" 10 "Install update is offered"
 expect_not "Update problem" 1 "leaving the app did not turn the download into an error"
 shot e2e-update-ready
 adb emu network speed full >/dev/null 2>&1
+
+# --- 1.7: reminders at any time and lead, a paid/renewed date stops its reminders ---------------
+adb emu network speed full >/dev/null 2>&1
+adb shell am force-stop $PKG; sleep 1
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
+wait_contains "Settings" 20 >/dev/null
+tap_text "Settings"; sleep 3
+tap_desc "Increase Days before" >/dev/null || { scroll_to "Heads-up" >/dev/null; tap_text "Increase Days before"; }
+sleep 1
+expect "8 days before" 8 "the heads-up can be any number of days"
+expect "Time of day" 5 "the reminder time can be chosen"
+shot e2e-17-reminder-settings
+tap_text "Library"; sleep 3
+tap_contains "Imtiaz Super Market"; sleep 4
+scroll_to "Mark done" >/dev/null; adb shell input swipe 160 420 160 300 300; sleep 1
+tap_text "Mark done"; sleep 3
+expect "marked done" 8 "a warranty date can be marked done"
+shot e2e-17-marked-done
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap_text "Upcoming"; sleep 3
+expect_not "Imtiaz Super Market" 2 "a date marked done leaves Upcoming"
+shot e2e-17-upcoming

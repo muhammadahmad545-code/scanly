@@ -288,7 +288,7 @@ expect "8 days before" 8 "the heads-up can be any number of days"
 expect "Time of day" 5 "the reminder time can be chosen"
 shot e2e-17-reminder-settings
 tap_text "Library"; sleep 3
-tap_contains "Imtiaz Super Market"; sleep 4
+tap_text "Imtiaz Super Market"; sleep 4
 scroll_to "Mark done" >/dev/null; adb shell input swipe 160 420 160 300 300; sleep 1
 tap_text "Mark done"; sleep 3
 expect "marked done" 8 "a warranty date can be marked done"

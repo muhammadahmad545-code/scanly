@@ -288,7 +288,18 @@ expect "8 days before" 8 "the heads-up can be any number of days"
 expect "Time of day" 5 "the reminder time can be chosen"
 shot e2e-17-reminder-settings
 tap_text "Library"; sleep 3
-tap_text "Imtiaz Super Market"; sleep 4
+# The library card shortens long titles ("Imtiaz Super M…"), so match the start of the title.
+tap_starting() { dump; xy=$(python3 - "$1" <<'PY'
+import re, sys
+xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    if re.search(r'(text|content-desc)="' + re.escape(sys.argv[1]), n):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        x1, y1, x2, y2 = map(int, b.groups()); print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+); [ -n "$xy" ] && adb shell input tap $xy && echo "tapped '$1…' at $xy"; }
+tap_starting "Imtiaz Super"; sleep 4
 scroll_to "Mark done" >/dev/null; adb shell input swipe 160 420 160 300 300; sleep 1
 tap_text "Mark done"; sleep 3
 expect "marked done" 8 "a warranty date can be marked done"

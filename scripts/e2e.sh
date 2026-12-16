@@ -299,8 +299,11 @@ for m in re.finditer(r'<node [^>]*>', xml):
         x1, y1, x2, y2 = map(int, b.groups()); print((x1 + x2) // 2, (y1 + y2) // 2); break
 PY
 ); [ -n "$xy" ] && adb shell input tap $xy && echo "tapped '$1…' at $xy"; }
-wait_contains "Imtiaz Super" 15 >/dev/null
-tap_starting "Imtiaz Super" || { sleep 3; tap_starting "Imtiaz Super"; }; sleep 4
+# Open it the way the backup check does (search, then the full-width result), which is proven to work.
+tap_text "Search text inside every document"; sleep 1
+type_text "kettle"; sleep 4
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 4
 scroll_to "Mark done" >/dev/null; adb shell input swipe 160 420 160 300 300; sleep 1
 tap_text "Mark done"; sleep 3
 expect "marked done" 8 "a warranty date can be marked done"

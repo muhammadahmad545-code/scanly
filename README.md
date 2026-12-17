@@ -1,100 +1,105 @@
 <p align="center"><img src="assets/icon.png" width="112" alt="Scanly logo: a document inside scanner corners with a glowing scan line"></p>
 
-# Scanly
+<h1 align="center">Scanly</h1>
 
-*Renamed from **Paperwork** in 1.3.0.*
+<p align="center"><b>Scan your papers once, and never miss a date on them again.</b><br>
+Scanly reads bills, receipts, ID cards and warranties on the phone, finds the dates that matter, and reminds you before they pass. Every page is encrypted: no account, no server, no tracking.</p>
 
-Scan bills, receipts, ID cards, warranties and prescriptions. Scanly reads them on the phone, finds the dates that matter, and reminds you before anything expires or falls due. Every page is encrypted; nothing is uploaded.
+<p align="center">
+<a href="https://github.com/muhammadahmad545-code/scanly/releases/latest"><img src="https://img.shields.io/github/v/release/muhammadahmad545-code/scanly?label=Download%20APK&style=for-the-badge&color=b45309" alt="Download the latest APK"></a>
+<a href="https://github.com/muhammadahmad545-code/scanly/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhammadahmad545-code/scanly/build.yml?branch=main&style=for-the-badge&label=build%20and%20tests" alt="Build and test status"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b45309?style=for-the-badge" alt="MIT licence"></a>
+</p>
 
-**[Download the latest APK](https://github.com/muhammadahmad545-code/scanly/releases/latest)**
+<p align="center">
+<img src="docs/screenshots/library.png" width="24%" alt="The library: scanned documents, with the next dates coming up at the top">
+<img src="docs/screenshots/document.png" width="24%" alt="An electricity bill with its total, its due date and a reminder">
+<img src="docs/screenshots/upcoming.png" width="24%" alt="Upcoming: every expiry, due and warranty date, soonest first">
+<img src="docs/screenshots/library-dark.png" width="24%" alt="The library in the dark theme">
+</p>
+<p align="center"><sub>Real screens from an Android emulator. The documents in them are made up.</sub></p>
 
-Pick the file ending in **`-arm64-v8a.apk`**: that is the right one for almost every phone from the last several years. `-armeabi-v7a.apk` is for older 32-bit phones and `-x86_64.apk` for emulators and Chromebooks. Installed apps update themselves to the matching file.
+## Why it is interesting
 
-## What's new in 1.7
+- **It understands what it scans.** A photo of a receipt becomes a title, a type, a total and a warranty end date worked out from “1 year warranty” and the purchase date.
+- **All of that happens on the phone.** The text-recognition model is inside the app and works in airplane mode.
+- **Encrypted in layers.** Pages are sealed with a key held in Android's Keystore, text and dates live in an SQLCipher database, and previews are wiped when you leave the app.
+- **Big scans stay safe.** Photos are decoded at a bounded size, backups stream to a file, and a scan survives Android closing the app while the camera is open.
+- **Tested like a person would use it.** Every code change installs the app on an emulator, imports a receipt image, checks what was read, then backs up, erases and restores it.
 
-- **Mark a bill paid or a card renewed:** on a document's dates, *Mark paid* / *Mark renewed* / *Mark done* turns that date's reminders off and takes it off Upcoming and the widget. *Not paid yet* brings it back.
-- **Reminders when you want them:** any heads-up from the day itself up to 60 days before (not only 1, 3, 7, 14 or 30), at any time of day (not only 9:00). Changing either moves every reminder that is already on.
-- **Sort by highest amount** in the Library.
-- Clearer labels: the image button says *Page 1* when a document has several pages, and the reminder note shows your own time and lead.
-- Accessibility: the number steppers' − and + buttons can now be reached with TalkBack.
+## Install
 
-## What's new in 1.6
+1. Download **`scanly-<version>-arm64-v8a.apk`** from the [latest release](https://github.com/muhammadahmad545-code/scanly/releases/latest). It fits almost every phone from the last several years; `armeabi-v7a` is for older 32-bit phones.
+2. Open it and allow the install.
 
-- **Updates keep going in the background:** after you tap Update you can leave the app or let the phone sleep; the download continues (progress is in the notification shade) and a notification says when it is ready to install. Opening the app picks it up where it is.
-- **Clearer Updates section:** Settings → Updates shows *Check for updates* with your version and the app's size, and a Check button. Release notes are tidied and hidden while downloading.
-
-## What's new in 1.5
-
-- **Appearance, your way:** Settings → Appearance. Pick the theme (system, light, dark), an accent from 12 presets or any colour with the colour picker, a background tone (neutral, warm, cool, tinted or pure black), the font (Inter, Manrope, Space Grotesk, Lora or the system font), text size and bold text, density, corner shape, depth (flat, soft shadows or glass), the navigation bar style and animations.
-- **Live preview:** the Appearance screen redraws itself with your choices before you press Apply, and Reset to default is one tap away. Custom colours are adjusted just enough to stay readable in both themes.
-- **Calmer motion when you want it:** reduced motion (or Android's Remove animations) turns sliding, scaling and springs into simple fades.
-
-## What's new in 1.4
-
-- **Backup and restore for a new phone:** Settings → *Back up to a file* saves every document, page, date and your settings into one `.zip`, through Android's own "Save to" screen (Downloads, Drive, a USB stick…). On the new phone, install Scanly and use *Restore from a backup*.
-- **Password protection (recommended):** each entry is sealed with AES-256-GCM under a key derived from your password (PBKDF2-SHA256, 210,000 rounds). A wrong password is caught before anything changes. The phone's own vault key never leaves the Keystore; restored pages are re-encrypted with the new phone's key.
-- **Safe to repeat:** documents already on the phone are skipped, and reminders are set again for upcoming dates.
-
-## What's new in 1.2
-
-- **Calmer, cleaner design:** plain surfaces, a docked tab bar, clear type and no distracting motion.
-- **Sort the library:** newest, oldest, A–Z, or expiring soon (nearest upcoming expiry, due or warranty date first).
-- **Tested end to end on every build:** an Android emulator runs the app like a user before any release.
-
-## What's new in 1.1
-
-- **Saving works reliably.** Version 1.0 opened write transactions on a second database connection that SQLCipher had no key for; all writes now run on the keyed connection.
-- **Redesigned** with tab navigation (Library, Upcoming, Insights, Settings), a capture hero, progress ring while reading, and a first-run introduction.
-- **Safer pages:** every page is decoded at a bounded size (no out-of-memory on 100 MP photos), stored as an encrypted JPEG plus a thumbnail, and the plaintext scanner and picker copies are deleted. Leftover files are swept on launch.
-- **Scans survive Android killing the app** while the camera is open, and can be finished on the next launch.
-- **New:** pin documents, add or remove dates by hand, full-screen page viewer, share a single page, spending insights by month and type, coverage ring for reminders.
-- **Privacy:** with the lock on, documents are hidden from screenshots and the recent-apps view; reminders are only scheduled after a document is saved, and follow title changes.
-- **Smarter reading:** dates of birth no longer hide an expiry on the same line; item counts, savings and dates are no longer mistaken for totals.
-
-## What's new in 1.3
-
-- **New name and logo:** Paperwork is now **Scanly**, with a document-in-scanner logo.
-- **Scan in one tap:** a Quick Settings tile (*Scan document*) and shortcuts on the app icon (*Scan*, *Import*).
-- **“Coming up” home-screen widget:** your next three expiry, due and warranty dates. While the app lock is on it says “A document” instead of the title, so nothing private shows on the home screen.
+New versions are offered inside the app. See the [changelog](CHANGELOG.md) for what changed.
 
 ## What it does
 
-- **Scan** with automatic edge detection, perspective correction and cleanup, or **import** photos you already have.
-- **Reads every page on the device** with a text-recognition model bundled in the APK. Works in airplane mode.
-- **Understands the text:**
-  - finds dates in many formats (`12/03/2027`, `2027-03-12`, `12 Mar 2027`, `March 12, 2027`, card-style `EXP 08/27`);
-  - labels each as expiry, due, issue or other from the nearest keyword, and skips dates of birth;
-  - turns “1 year warranty” plus the purchase date into a warranty end date;
-  - picks the final total over subtotals, with currency;
-  - classifies the document (bill, receipt, invoice, ID card, warranty, prescription) and suggests a title.
-- **Reminders** a chosen number of days before each expiry, due or warranty date, and on the day. Tapping one opens the document.
-- **Full-text search** across everything you have scanned, by word prefix.
-- **Upcoming** view of every date: overdue, next 30 days, later.
-- **Export** any document as a multi-page PDF and share it.
-- **App lock** with fingerprint or the phone's screen lock. **Self-updating** from this repository's releases.
+**Scan and read**
+- **Scan** with automatic edges, perspective and cleanup, or **import** photos you already have.
+- **Dates** in many formats (`12/03/2027`, `12 Mar 2027`, card-style `EXP 08/27`), each labelled as expiry, due or issue from the words near it. Dates of birth are skipped.
+- **Totals**: the final figure rather than the subtotal, including amounts written in lakhs.
+- **Type and title** suggested from the text. You can correct everything before saving.
 
-## Security
+**Remember**
+- **Reminders** up to 60 days ahead and on the day, at a time you choose. Tap one to open the document.
+- **Upcoming** lists every date. Mark a bill paid or a card renewed and it stops reminding you.
+- **“Coming up” widget**, a Quick Settings **scan tile**, and shortcuts on the app icon.
+
+**Find and use**
+- **Search inside every document** by the start of any word.
+- **Share** a document as a PDF or a picture, or copy its text.
+- **Insights**: what your receipts, bills and invoices add up to each month.
+
+**Yours to keep**
+- **Backup file** with every page, date and setting, optionally sealed with a password.
+- **App lock** with fingerprint or screen lock. It also hides documents from screenshots, recent apps and the widget.
+- **Your style**: light and dark themes, accent colours, fonts, text size and reduced motion.
+- **Updates itself** from this repository's releases.
+
+## How it works
+
+```
+Scanner or photo picker
+   └─▶ decode at a safe size ─▶ on-device text recognition
+          ├─▶ page + thumbnail ─▶ AES-256-GCM files (Android Keystore key)
+          └─▶ text ─▶ dates · total · type · title ─▶ you review ─▶ SQLCipher + full-text index
+                                                                      ├─▶ reminders
+                                                                      └─▶ home-screen widget
+```
 
 | Data | Protection |
 |---|---|
-| Page images | AES-256-GCM, with a key generated inside the Android Keystore (hardware-backed on most phones) that cannot be exported |
-| Text, titles, dates | SQLCipher-encrypted database; its random key is stored with `expo-secure-store` (Keystore-wrapped) |
-| Decrypted previews | Written to the cache only for display, and wiped whenever the app goes to the background |
-| Search input | Quoted before reaching the full-text index, so typed text can never be interpreted as query syntax |
-| Unsaved scans | Removed if you leave the review screen without saving |
-| Backup files | Made only when you ask. With a password, the data and every page are encrypted (AES-256-GCM, PBKDF2-SHA256); without one, the zip is readable by anyone who has it |
+| Pages | AES-256-GCM with a key made inside the Android Keystore (hardware-backed on most phones) that cannot be exported |
+| Text, titles, dates | SQLCipher database; its random key is wrapped by the Keystore |
+| Previews on screen | Decrypted into the cache only for display, wiped when the app goes to the background |
+| Backup files | With a password: AES-256-GCM, key from PBKDF2-SHA256 with 210,000 rounds. Without one, anyone who has the file can read it |
 
-Android's automatic cloud backup is disabled, so data only leaves the phone in a backup file you save yourself. The only network request Scanly makes is the update check against GitHub.
-
-**One dependency stated plainly:** the scanner screen is Google's ML Kit document scanner, which ships with Google Play services and is downloaded by Play services the first time it is used. On a phone without Play services, use **Import** instead; text recognition is bundled in the app and needs nothing extra.
+The code that understands text ([`extract.ts`](src/lib/extract.ts)) is made of plain functions with no Android in them, so every date format and total rule is covered by fast tests.
 
 ## Built with
 
 - React Native 0.88 + Expo SDK 58, TypeScript, Expo Router
-- Kotlin Expo module: ML Kit document scanner and on-device text recognition, Keystore-backed file encryption, PDF generation with `PdfDocument`
-- `expo-sqlite` with SQLCipher and FTS5, `expo-notifications` for scheduled reminders
+- Kotlin Expo module: ML Kit scanner and text recognition, Keystore encryption, streaming backups, PDF export, widget and tile
+- `expo-sqlite` with SQLCipher and FTS5, `expo-notifications` for reminders
 - [Basalt Core](https://github.com/muhammadahmad545-code/basalt-core) for the shared theme, UI kit, settings and updater
-- Tests for date parsing in every supported format, kind detection, warranty arithmetic, totals, document classification, reminder timing and search-query sanitising
+- **32 unit tests** for dates, totals, warranties, document types, reminders, search and backups
+- **End-to-end tests** that drive the finished app on an Android emulator before a change counts as passing
+
+## Privacy
+
+Documents stay in the app's private storage, are left out of Android's cloud backup, and are never uploaded. The usage statistics that Google's text-recognition library normally sends are switched off. The only network request Scanly makes is the update check against GitHub.
+
+The camera screen is Google's document scanner, which belongs to Google Play services and is downloaded by it the first time you scan.
+
+## Honest limits
+
+- On a phone without Google Play services the scanner is not available. **Import** works everywhere.
+- Text recognition reads Latin letters. Urdu and other scripts are stored as pictures but not read.
+- Faded, crumpled or handwritten papers can be misread, so check the dates and the total before you save.
+- Insights counts a document in the month you scanned it, and only in your most used currency.
+- The encryption keys live in the phone. If it is lost or reset, only a backup file brings your documents back.
 
 ## Development
 
@@ -108,6 +113,19 @@ npx expo run:android
 
 Pushing a tag `vX.Y.Z` that matches `package.json` builds a signed APK in GitHub Actions and publishes it as a release.
 
-## License
+Scanly was called **Paperwork** before 1.3, which is why the package is named `dev.basalt.paperwork`.
 
-MIT
+## Part of Basalt
+
+Scanly belongs to **Basalt**, a family of offline Android apps that share one design and one update system:
+[Nearchat](https://github.com/muhammadahmad545-code/nearchat) ·
+[Gymdesk](https://github.com/muhammadahmad545-code/gymdesk) ·
+[Relay](https://github.com/muhammadahmad545-code/relay) ·
+[Autopilot](https://github.com/muhammadahmad545-code/autopilot) ·
+[Notivault](https://github.com/muhammadahmad545-code/notivault) ·
+[Clocked](https://github.com/muhammadahmad545-code/clocked) ·
+[Plania](https://github.com/muhammadahmad545-code/plania)
+
+## Licence
+
+[MIT](LICENSE)

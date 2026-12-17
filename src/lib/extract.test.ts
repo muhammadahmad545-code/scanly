@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyze, classify, findAmount, findDates } from './extract';
+import { analyze, classify, findAmount, findDates, parseTotal } from './extract';
 
 const kinds = (text: string) => findDates(text).map((d) => `${d.kind}:${d.iso}`);
 
@@ -66,4 +66,26 @@ test('analyze puts it together with a readable title', () => {
   assert.equal(a.title, 'Imtiaz Super Market');
   assert.equal(a.amount?.value, 1860);
   assert.equal(a.dates[0].iso, '2026-10-12');
+});
+
+test('a warranty ends on a real day, and can be counted in days', () => {
+  const end = (text: string) => findDates(text).find((d) => d.kind === 'warranty')?.iso;
+  assert.equal(end('Purchase date 31/08/2026\nWarranty: 6 months'), '2027-02-28');
+  assert.equal(end('Purchase date 29/02/2028\n1 year warranty'), '2029-02-28');
+  assert.equal(end('Purchase date 15/11/2026\n14 months warranty'), '2028-01-15');
+  assert.equal(end('Purchase date 01/12/2026\n90 days warranty'), '2027-03-01');
+});
+
+test('reads totals grouped in lakhs', () => {
+  assert.equal(findAmount('Grand Total Rs 1,25,000')?.value, 125000);
+  assert.equal(findAmount('Grand Total Rs 12,34,567.50')?.value, 1234567.5);
+  assert.equal(findAmount('Total 1,234,567')?.value, 1234567);
+});
+
+test('a total typed by hand is checked', () => {
+  assert.equal(parseTotal('1,860.50'), 1860.5);
+  assert.equal(parseTotal(' '), null);
+  assert.equal(parseTotal('0'), null);
+  assert.equal(parseTotal('12.345'), undefined);
+  assert.equal(parseTotal('about 50'), undefined);
 });

@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
 import type { BackupDocument } from './backupData';
+import { localDay } from './dates';
 import type { DateKind, DocType } from './extract';
 import { ftsQuery } from './query';
 
@@ -111,6 +112,21 @@ export function db(): Promise<SQLite.SQLiteDatabase> {
     opening = null;
   });
   return opening;
+}
+
+/**
+ * Last resort for "Erase all documents" when the database cannot be opened (its key is lost or the
+ * file is damaged): remove the file and the key, so the app can start again.
+ */
+export async function deleteDatabase(): Promise<void> {
+  const open = opening;
+  opening = null;
+  await open?.then((database) => database.closeAsync()).catch(() => {});
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    const file = new File(Paths.document, 'SQLite', `${DB_NAME}${suffix}`);
+    if (file.exists) file.delete();
+  }
+  await SecureStore.deleteItemAsync(KEY_NAME);
 }
 
 /** Serialises write transactions on the single keyed connection. */
@@ -260,9 +276,9 @@ export async function insertDocument(input: NewDocument): Promise<void> {
   });
 }
 
-export async function updateDocument(id: string, patch: { title: string; type: DocType; notes: string }): Promise<void> {
+export async function updateDocument(id: string, patch: { title: string; type: DocType; notes: string; amount: number | null; currency: string | null }): Promise<void> {
   await write(async (database) => {
-    await database.runAsync('UPDATE documents SET title = ?, type = ?, notes = ?, updated_at = ? WHERE id = ?', [patch.title, patch.type, patch.notes, Date.now(), id]);
+    await database.runAsync('UPDATE documents SET title = ?, type = ?, notes = ?, amount = ?, currency = ?, updated_at = ? WHERE id = ?', [patch.title, patch.type, patch.notes, patch.amount, patch.currency, Date.now(), id]);
     const row = await database.getFirstAsync<{ text: string }>('SELECT text FROM documents WHERE id = ?', [id]);
     await database.runAsync('DELETE FROM documents_fts WHERE doc_id = ?', [id]);
     await database.runAsync('INSERT INTO documents_fts (doc_id, title, text, notes) VALUES (?, ?, ?, ?)', [id, patch.title, row?.text ?? '', patch.notes]);
@@ -285,6 +301,11 @@ export async function removeDate(dateId: string): Promise<void> {
 
 export async function setDateReminders(dateId: string, remind: boolean, reminderIds: string[]): Promise<void> {
   await write((database) => database.runAsync('UPDATE dates SET remind = ?, reminder_ids = ? WHERE id = ?', [remind ? 1 : 0, JSON.stringify(reminderIds), dateId]).then(() => undefined));
+}
+
+/** Stores newly planned reminders, only while the date still exists and wants them. False when it no longer does. */
+export async function replaceReminderIds(dateId: string, reminderIds: string[]): Promise<boolean> {
+  return write(async (database) => (await database.runAsync('UPDATE dates SET reminder_ids = ? WHERE id = ? AND remind = 1 AND done = 0', [JSON.stringify(reminderIds), dateId])).changes > 0);
 }
 
 export async function deleteDocument(id: string): Promise<{ reminderIds: string[] }> {
@@ -378,12 +399,6 @@ export async function remindedDates(): Promise<DateRow[]> {
   return rows.map(toDate);
 }
 
-export async function allReminderIds(): Promise<string[]> {
-  const database = await db();
-  const rows = await database.getAllAsync<DateRecord>('SELECT * FROM dates');
-  return rows.map(toDate).flatMap((d) => d.reminderIds);
-}
-
 export interface Insights {
   documents: number;
   pages: number;
@@ -391,6 +406,8 @@ export interface Insights {
   /** Spending from receipts, bills and invoices, per month (YYYY-MM), newest first, in the most common currency. */
   spending: { month: string; total: number }[];
   currency: string | null;
+  /** Receipts, bills and invoices whose total is in another currency, or has none, and so is not in `spending`. */
+  notCounted: number;
   expiringThisYear: number;
 }
 
@@ -399,7 +416,7 @@ export async function insights(): Promise<Insights> {
   const totals = await database.getFirstAsync<{ documents: number; pages: number }>('SELECT (SELECT COUNT(*) FROM documents) AS documents, (SELECT COUNT(*) FROM pages) AS pages');
   const byType = await database.getAllAsync<{ type: DocType; count: number }>('SELECT type, COUNT(*) AS count FROM documents GROUP BY type ORDER BY count DESC');
   const top = await database.getFirstAsync<{ currency: string }>(
-    "SELECT currency FROM documents WHERE amount IS NOT NULL AND currency IS NOT NULL AND currency != '' GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1",
+    "SELECT currency FROM documents WHERE amount IS NOT NULL AND currency IS NOT NULL AND currency != '' AND type IN ('receipt', 'bill', 'invoice') GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1",
   );
   const currency = top?.currency ?? null;
   const spending = currency
@@ -409,12 +426,13 @@ export async function insights(): Promise<Insights> {
         [currency],
       )
     : [];
+  const other = await database.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM documents WHERE amount IS NOT NULL AND type IN ('receipt', 'bill', 'invoice') AND COALESCE(currency, '') != ?", [currency ?? '-']);
   const year = new Date().getFullYear();
   const expiring = await database.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM dates WHERE kind IN ('expiry', 'warranty') AND done = 0 AND iso >= ? AND iso <= ?", [
-    new Date().toISOString().slice(0, 10),
+    localDay(),
     `${year}-12-31`,
   ]);
-  return { documents: totals?.documents ?? 0, pages: totals?.pages ?? 0, byType, spending, currency, expiringThisYear: expiring?.n ?? 0 };
+  return { documents: totals?.documents ?? 0, pages: totals?.pages ?? 0, byType, spending, currency, notCounted: other?.n ?? 0, expiringThisYear: expiring?.n ?? 0 };
 }
 
 export async function wipeAll(): Promise<void> {

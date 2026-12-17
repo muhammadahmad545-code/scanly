@@ -51,6 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-build-properties', { android: { useLegacyPackaging: true } }],
     './plugins/withReleaseSigning',
     './plugins/withAbiSplits',
+    './plugins/withoutUsageStats',
   ],
   experiments: { typedRoutes: true },
 });

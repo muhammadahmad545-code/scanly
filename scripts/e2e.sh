@@ -29,13 +29,29 @@ has_text "Select" && tap_text "Select"
 expect "Save document" 60 "the page is read and the review screen opens"
 shot e2e-review
 expect "Imtiaz Super Market" 5 "title suggested from the text"
-expect "1,860" 5 "total recognised"
+expect "1860" 5 "total recognised"
 expect "Receipt" 5 "type recognised as a receipt"
 expect "Warranty ends" 5 "warranty end date worked out from '1 Year Warranty'"
 
+tap_alert() { tap_text "$1" || tap_text "$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
+adb shell input keyevent KEYCODE_BACK; sleep 2
+expect "Discard this document?" 8 "leaving an unsaved document asks first"
+tap_alert "Stay"; sleep 2
 tap_text "Save document"; sleep 6
 expect "Copy text" 20 "the document saved and its page opened"
 shot e2e-document
+
+# A misread total can be corrected.
+scroll_top
+tap_text "Edit"; sleep 2
+scroll_to "Save changes" >/dev/null
+tap_text "Total"; sleep 1
+adb shell input keyevent KEYCODE_MOVE_END; type_text "5"; sleep 1
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent KEYCODE_BACK; sleep 1
+scroll_to "Save changes" >/dev/null; tap_text "Save changes"; sleep 3
+scroll_top
+expect "18,605" 8 "a corrected total is saved"
+shot e2e-total-corrected
 adb shell input keyevent KEYCODE_BACK; sleep 3
 expect "Imtiaz Super Market" 10 "the saved document is in the library"
 
@@ -43,7 +59,18 @@ tap_text "Search text inside every document"; sleep 1
 type_text "kettle"; sleep 4
 expect "Imtiaz Super Market" 10 "full-text search finds a word printed on the receipt"
 shot e2e-search
+for i in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done
+type_text "1,860"; sleep 4
+expect "Imtiaz Super Market" 10 "search finds an amount written with a comma"
 adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Reminders: Android drops an app's alarms when it is force-stopped; opening the app sets them again.
+alarms() { adb shell dumpsys alarm | grep -c "expo.modules.notifications.NOTIFICATION_EVENT"; }
+[ "$(alarms)" -gt 0 ] && pass "saving a document sets its reminders" || { fail "saving a document sets its reminders"; adb shell dumpsys alarm | grep -i paperwork | head -20; }
+adb shell am force-stop dev.basalt.paperwork; sleep 2
+echo "alarm lines after a force-stop: $(alarms)"
+adb shell monkey -p dev.basalt.paperwork -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 15
+[ "$(alarms)" -gt 0 ] && pass "reminders are set again after a force-stop" || fail "reminders are set again after a force-stop"
 
 # Quick access: launcher shortcuts, the "Coming up" widget and the Scan tile.
 adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2>/dev/null
@@ -53,15 +80,17 @@ grep -q "dev.basalt.paperwork/expo.modules.paperworknative.ComingUpWidget" "$OUT
 TILE=dev.basalt.paperwork/expo.modules.paperworknative.ScanTileService
 adb shell cmd statusbar add-tile $TILE >/dev/null 2>&1
 adb logcat -c
+# Android ignores a click on a tile it has not loaded yet, so open the panel first.
+adb shell cmd statusbar expand-settings >/dev/null 2>&1; sleep 3
 adb shell cmd statusbar click-tile $TILE >/dev/null 2>&1; sleep 6
 shot e2e-scan-tile
 adb logcat -d | grep -q "FATAL EXCEPTION" && fail "Scan tile opens the app without crashing" || pass "Scan tile opens the app without crashing"
+adb shell cmd statusbar collapse >/dev/null 2>&1
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # Backup and restore: save a password-protected backup through Android's "Save to" screen, erase
 # everything, then restore from the file picker (wrong password first) and check the document, its
 # page and its searchable text all came back.
-tap_alert() { tap_text "$1" || tap_text "$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
 hide_keyboard() { adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent KEYCODE_BACK; sleep 1; }
 # Scroll until the text is on screen, then a little further so it is clear of the floating tab bar.
 reach() { scroll_to "$1" >/dev/null; adb shell input swipe 160 420 160 270 300; sleep 1; }
@@ -240,41 +269,48 @@ dump; if grep -qi "github" /tmp/ui.xml; then fail "Settings does not mention Git
 # GitHub's API sometimes rate-limits the shared CI address; wait and check again.
 for i in 1 2 3; do
   wait_contains "is available" 10 && break
-  if has_text "Update problem"; then tap_text "Dismiss"; sleep 20; tap_desc "Check" >/dev/null || tap_text "Check"; sleep 5; fi
+  if [ "$i" -lt 3 ] && has_text "Update problem"; then tap_text "Dismiss"; sleep 20; tap_desc "Check" >/dev/null || tap_text "Check"; sleep 5; fi
 done
-expect "is available" 30 "Check finds the update (test mode)"
-shot e2e-update-available
-# Slow the emulator's network (about 14 Mbit/s) so the download is still running when the app is left.
-adb emu network speed hsdpa >/dev/null 2>&1
-tap_desc "Update"; sleep 2
-# On the CI network the whole APK can arrive within a second or two, so either the downloading
-# state or the finished state counts as a good start; what matters is that it never errors.
-if wait_contains "continues in the background" 5; then
-  pass "the download starts and says it continues in the background"
-  shot e2e-update-downloading
-  if adb shell dumpsys notification --noredact | grep -qE "Updating |Update ready"; then pass "download progress is in the notification shade"; else fail "download progress is in the notification shade"; fi
-elif has_text "Ready to install"; then
-  pass "the download finished straight away (fast network)"
-  shot e2e-update-downloading
+# Only GitHub's exact rate-limit answer skips the download; any other update problem still fails.
+if ! has_text "is available" && has_text "The update server is busy right now"; then
+  shot e2e-update-rate-limited
+  echo "::warning title=Update test skipped::GitHub rate-limited this runner, so the update download was not tested in this run."
+  echo "E2E SKIP: update download (GitHub rate-limited this runner)"
 else
-  fail "the download starts (saw neither downloading nor ready)"
-  shot fail-update-download
+  expect "is available" 30 "Check finds the update (test mode)"
+  shot e2e-update-available
+  # Slow the emulator's network (about 14 Mbit/s) so the download is still running when the app is left.
+  adb emu network speed hsdpa >/dev/null 2>&1
+  tap_desc "Update"; sleep 2
+  # On the CI network the whole APK can arrive within a second or two, so either the downloading
+  # state or the finished state counts as a good start; what matters is that it never errors.
+  if wait_contains "continues in the background" 5; then
+    pass "the download starts and says it continues in the background"
+    shot e2e-update-downloading
+    if adb shell dumpsys notification --noredact | grep -qE "Updating |Update ready"; then pass "download progress is in the notification shade"; else fail "download progress is in the notification shade"; fi
+  elif has_text "Ready to install"; then
+    pass "the download finished straight away (fast network)"
+    shot e2e-update-downloading
+  else
+    fail "the download starts (saw neither downloading nor ready)"
+    shot fail-update-download
+  fi
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+  adb shell input keyevent 223; sleep 30
+  adb shell input keyevent 224; sleep 2
+  adb shell wm dismiss-keyguard >/dev/null 2>&1; sleep 1
+  for i in $(seq 1 20); do adb shell dumpsys notification --noredact | grep -q "Update ready" && break; sleep 3; done
+  if adb shell dumpsys notification --noredact | grep -q "Update ready"; then pass "an Update ready notification appears"; else fail "an Update ready notification appears"; fi
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
+  wait_contains "Settings" 20 >/dev/null
+  tap_text "Settings"; sleep 3
+  for i in $(seq 1 6); do has_text "Ready to install" && break; adb shell input swipe 160 450 160 250 300; sleep 1; done
+  expect "Ready to install" 60 "after leaving the app with the screen off, the update is ready to install"
+  expect "Install update" 10 "Install update is offered"
+  expect_not "Update problem" 1 "leaving the app did not turn the download into an error"
+  shot e2e-update-ready
+  adb emu network speed full >/dev/null 2>&1
 fi
-adb shell input keyevent KEYCODE_HOME; sleep 1
-adb shell input keyevent 223; sleep 30
-adb shell input keyevent 224; sleep 2
-adb shell wm dismiss-keyguard >/dev/null 2>&1; sleep 1
-for i in $(seq 1 20); do adb shell dumpsys notification --noredact | grep -q "Update ready" && break; sleep 3; done
-if adb shell dumpsys notification --noredact | grep -q "Update ready"; then pass "an Update ready notification appears"; else fail "an Update ready notification appears"; fi
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
-wait_contains "Settings" 20 >/dev/null
-tap_text "Settings"; sleep 3
-for i in $(seq 1 6); do has_text "Ready to install" && break; adb shell input swipe 160 450 160 250 300; sleep 1; done
-expect "Ready to install" 60 "after leaving the app with the screen off, the update is ready to install"
-expect "Install update" 10 "Install update is offered"
-expect_not "Update problem" 1 "leaving the app did not turn the download into an error"
-shot e2e-update-ready
-adb emu network speed full >/dev/null 2>&1
 
 # --- 1.7: reminders at any time and lead, a paid/renewed date stops its reminders ---------------
 adb emu network speed full >/dev/null 2>&1
@@ -312,3 +348,34 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 tap_text "Upcoming"; sleep 3
 expect_not "Imtiaz Super Market" 2 "a date marked done leaves Upcoming"
 shot e2e-17-upcoming
+
+# --- 1.7.1: the app lock covers an open page, and unlocking does not restart a review ------------
+PIN=2580
+adb shell locksettings set-pin $PIN >/dev/null 2>&1
+open_scanly() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; }
+unlock() { adb shell input text $PIN; sleep 1; adb shell input keyevent KEYCODE_ENTER; sleep 5; }
+away() { adb shell input keyevent KEYCODE_HOME; sleep 36; open_scanly; }
+tap_text "Settings"; sleep 3; scroll_top
+tap_desc "App lock"; sleep 2
+tap_text "Library"; sleep 3
+tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 5
+tap_desc "Open page 1"; sleep 4
+expect "Page 1 of 1" 8 "a page opens full screen"
+away
+# Close Android's own unlock prompt to see what the app shows underneath.
+adb shell input keyevent KEYCODE_BACK; sleep 3
+dump
+if grep -q "Page 1 of 1" /tmp/ui.xml; then fail "the lock covers an open page"; else expect "Scanly is locked" 8 "the lock covers an open page"; fi
+tap_text "Unlock"; sleep 4; unlock
+expect "Page 1 of 1" 10 "the page is back after unlocking"
+adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 3
+
+scroll_top
+tap_text "Import"; sleep 6
+open_backup_file "receipt.png"
+has_text "Select" && tap_text "Select"
+expect "Save document" 60 "a second document reaches the review screen"
+away; unlock
+expect "Save document" 15 "a review is still there after the app locks and unlocks"
+dump; grep -q "Show roots\|Something went wrong" /tmp/ui.xml && fail "unlocking does not start another import" || pass "unlocking does not start another import"
+adb shell locksettings clear --old $PIN >/dev/null 2>&1

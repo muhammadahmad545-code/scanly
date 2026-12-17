@@ -10,6 +10,7 @@ export function PageImage({ name, style, fit = 'cover' }: { name: string | null;
   const { colors } = useTheme();
   const [uri, setUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setUri(null);
@@ -21,8 +22,9 @@ export function PageImage({ name, style, fit = 'cover' }: { name: string | null;
     return () => {
       alive = false;
     };
-  }, [name]);
-  if (uri) return <Image source={{ uri }} style={style} resizeMode={fit} accessibilityIgnoresInvertColors />;
+  }, [name, attempt]);
+  // The decrypted copy is wiped whenever the app is left, so an image that has to load again asks for a new one.
+  if (uri && !failed) return <Image source={{ uri }} style={style} resizeMode={fit} accessibilityIgnoresInvertColors onError={() => (attempt < 3 ? setAttempt(attempt + 1) : setFailed(true))} />;
   return (
     <View style={[{ alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised }, style as object]}>
       {name && !failed ? <ActivityIndicator color={colors.accent} /> : <FileText size={22} color={colors.textFaint} />}

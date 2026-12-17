@@ -24,6 +24,8 @@ declare class PaperworkNativeModule extends NativeModule {
   exportPage(relativeName: string, fileName: string): Promise<string>;
   exportPdf(relativeNames: string[], fileName: string): Promise<string>;
   setSecure(secure: boolean): void;
+  /** Copy text marked as private, so the keyboard and the clipboard pop-up do not show it (Android 13+). */
+  copySensitive(text: string): void;
   /** Snapshot for the "Coming up" home-screen widget. */
   setWidgetData(json: string, locked: boolean): void;
   /** Add Scan and Import to the launcher icon's long-press menu. */

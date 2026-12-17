@@ -1,11 +1,14 @@
 package expo.modules.paperworknative
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.PersistableBundle
 import android.view.WindowManager
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -219,15 +222,16 @@ class PaperworkNativeModule : Module() {
       Uri.fromFile(out).toString()
     }
 
-    /** One page per image on an A4 canvas at about 150 dpi. Pages are drawn one at a time to bound memory. */
+    /** One page per image on an A4 canvas: about 150 dpi, or 105 for long documents, because a PDF is held in memory until it is written. */
     AsyncFunction("exportPdf") { relativeNames: List<String>, fileName: String ->
       if (relativeNames.isEmpty()) throw PaperworkError("This document has no pages.")
+      val maxSide = if (relativeNames.size <= 10) 1754 else 1240
       val pdf = PdfDocument()
       try {
         relativeNames.forEachIndexed { index, name ->
           val plain = Vault.decrypt(context, name)
           val decoded = android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.size) ?: throw PaperworkError("A page could not be read.")
-          val bitmap = Pages.scaleDown(decoded, 1240)
+          val bitmap = Pages.scaleDown(decoded, maxSide)
           val landscape = bitmap.width > bitmap.height
           val pageW = if (landscape) 842 else 595
           val pageH = if (landscape) 595 else 842
@@ -257,6 +261,12 @@ class PaperworkNativeModule : Module() {
         if (secure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
       }
+    }
+
+    Function("copySensitive") { text: String ->
+      val clip = ClipData.newPlainText("Document text", text)
+      clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+      context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
     /** Snapshot for the "Coming up" widget: [{title, kind, at}], soonest first. */

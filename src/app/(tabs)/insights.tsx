@@ -5,6 +5,7 @@ import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { insights } from '../../lib/db';
 import type { Insights } from '../../lib/db';
+import { localDay, monthSeries } from '../../lib/dates';
 import { TYPE_LABELS } from '../../lib/extract';
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,8 +22,8 @@ export default function InsightsScreen() {
     }, []),
   );
 
-  const months = data ? [...data.spending].reverse() : [];
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = localDay().slice(0, 7);
+  const months = data && data.spending.length > 0 ? monthSeries(data.spending, thisMonth) : [];
   const current = data?.spending.find((s) => s.month === thisMonth)?.total ?? 0;
   const maxType = Math.max(1, ...(data?.byType.map((t) => t.count) ?? [1]));
 
@@ -33,7 +34,7 @@ export default function InsightsScreen() {
       {data && data.documents > 0 ? (
         <>
           <Appear index={0} style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <StatTile label="Documents" value={String(data.documents)} detail={`${data.pages} pages`} />
+            <StatTile label="Documents" value={String(data.documents)} detail={`${data.pages} page${data.pages === 1 ? '' : 's'}`} />
             <StatTile label="Expiring" value={String(data.expiringThisYear)} detail="this year" />
           </Appear>
           {data.currency && months.length > 0 ? (
@@ -51,10 +52,11 @@ export default function InsightsScreen() {
                   values={months.map((m) => m.total)}
                   labels={months.length > 1 ? [MONTH[Number(months[0].month.slice(5)) - 1], MONTH[Number(months[months.length - 1].month.slice(5)) - 1]] : undefined}
                   highlight={months.findIndex((m) => m.month === thisMonth)}
-                  accessibilityLabel={`Spending over the last ${months.length} months`}
+                  accessibilityLabel={`Spending over the last ${months.length} month${months.length === 1 ? '' : 's'}`}
                 />
                 <Text variant="caption" color="textFaint">
                   Based on the totals Scanly read from your documents, by the month you scanned them.
+                  {data.notCounted > 0 ? ` ${data.notCounted} more ${data.notCounted === 1 ? 'has' : 'have'} another currency or none and ${data.notCounted === 1 ? 'is' : 'are'} not counted. Open a document and tap Edit to set it.` : ''}
                 </Text>
               </Card>
             </Appear>

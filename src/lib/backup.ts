@@ -1,9 +1,9 @@
 import * as Application from 'expo-application';
 import { backupFileName, pageFiles, parseBackupData, planRestore, type BackupData } from './backupData';
 import Native from '../../modules/paperwork-native';
-import { allDocumentIds, backupDocuments, insertRestored, setDateReminders } from './db';
-import { ensurePermission, scheduleFor } from './reminders';
-import { leadDaysSetting, sortSetting } from './settings';
+import { allDocumentIds, backupDocuments, insertRestored } from './db';
+import { ensurePermission, rescheduleAll } from './reminders';
+import { leadDaysSetting, reminderAtSetting, sortSetting } from './settings';
 import { refreshWidget } from './widget';
 
 /** Asks where to save, then writes the backup. Null when the user cancelled the save screen. */
@@ -16,7 +16,7 @@ export async function saveBackup(password: string | null): Promise<{ documents: 
     version: 1,
     exportedAt: Date.now(),
     appVersion: Application.nativeApplicationVersion ?? '',
-    settings: { leadDays: leadDaysSetting.get(), sort: sortSetting.get() },
+    settings: { leadDays: leadDaysSetting.get(), sort: sortSetting.get(), reminderAt: reminderAtSetting.get() },
     documents,
   };
   const result = await Native.exportBackup(uri, JSON.stringify(data), pageFiles(documents), password);
@@ -49,19 +49,11 @@ export async function restore(uri: string, password: string | null, data: Backup
   }
   leadDaysSetting.set(data.settings.leadDays);
   sortSetting.set(data.settings.sort as ReturnType<typeof sortSetting.get>);
-  let reminders = 0;
-  const wanted = add.flatMap((d) => d.dates.filter((x) => x.remind && !x.done).map((x) => ({ doc: d, date: x })));
-  if (wanted.length > 0 && (await ensurePermission().catch(() => false))) {
-    for (const { doc, date } of wanted) {
-      try {
-        const ids = await scheduleFor(doc.title, date.kind, date.iso, data.settings.leadDays, doc.id);
-        await setDateReminders(date.id, true, ids);
-        reminders += ids.length > 0 ? 1 : 0;
-      } catch {
-        // A reminder that cannot be scheduled must not undo the restore.
-      }
-    }
-  }
+  if (data.settings.reminderAt) reminderAtSetting.set(data.settings.reminderAt);
+  const wanted = new Set(add.flatMap((d) => d.dates.filter((x) => x.remind && !x.done).map((x) => x.id)));
+  const allowed = wanted.size === 0 || (await ensurePermission().catch(() => false));
+  // Everything is planned again, because the restored lead days and time apply to documents already here too.
+  const planned = await rescheduleAll().catch(() => [] as string[]);
   await refreshWidget().catch(() => {});
-  return { added: add.length, skipped: skip, reminders };
+  return { added: add.length, skipped: skip, reminders: allowed ? planned.filter((id) => wanted.has(id)).length : 0, notificationsOff: !allowed };
 }

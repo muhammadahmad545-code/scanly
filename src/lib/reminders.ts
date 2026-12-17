@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import { reminderTime } from './dates';
-import { remindedDates, setDateReminders } from './db';
+import { daysUntil, reminderText, reminderTime } from './dates';
+import { remindedDates, replaceReminderIds } from './db';
 import { leadDaysSetting, reminderAtSetting } from './settings';
 import type { DateKind } from './extract';
 
@@ -23,21 +23,27 @@ export async function ensurePermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-const VERB: Record<DateKind, string> = { expiry: 'expires', due: 'is due', warranty: 'warranty ends', issued: 'was issued', other: 'date' };
+/** Only these kinds are worth a reminder, and only while the day has not passed. */
+export const canRemind = (kind: DateKind, iso: string) => ['expiry', 'due', 'warranty'].includes(kind) && daysUntil(iso) >= 0;
 
-/** Schedules a heads-up `leadDays` before and one on the day. Past times are skipped. */
-export async function scheduleFor(docTitle: string, kind: DateKind, iso: string, leadDays: number, docId: string): Promise<string[]> {
+export interface ReminderFor {
+  id: string;
+  kind: DateKind;
+  iso: string;
+}
+
+/**
+ * Schedules a heads-up the chosen number of days before and one on the day. Past times are skipped.
+ * Each date has two fixed ids, so planning it again replaces its reminders and can never double them.
+ */
+export async function scheduleFor(date: ReminderFor, docTitle: string, docId: string): Promise<string[]> {
   const ids: string[] = [];
-  const when = [...new Set([leadDays, 0])];
-  for (const daysBefore of when) {
-    const at = reminderTime(iso, daysBefore, reminderAtSetting.get());
+  for (const daysBefore of [...new Set([leadDaysSetting.get(), 0])]) {
+    const at = reminderTime(date.iso, daysBefore, reminderAtSetting.get());
     if (at.getTime() <= Date.now()) continue;
     const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: daysBefore === 0 ? `${docTitle} ${VERB[kind]} today` : `${docTitle} ${VERB[kind]} in ${daysBefore} day${daysBefore === 1 ? '' : 's'}`,
-        body: `On ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Tap to open it in Scanly.`,
-        data: { url: `paperwork://doc/${docId}` },
-      },
+      identifier: `${date.id}-${daysBefore === 0 ? 'day' : 'early'}`,
+      content: { ...reminderText(docTitle, date.kind, date.iso, daysBefore), data: { url: `paperwork://doc/${docId}` } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
     });
     ids.push(id);
@@ -46,21 +52,33 @@ export async function scheduleFor(docTitle: string, kind: DateKind, iso: string,
 }
 
 /** Cancel the old reminders for a date and schedule fresh ones, e.g. after a title change. */
-export async function reschedule(oldIds: string[], docTitle: string, kind: DateKind, iso: string, leadDays: number, docId: string): Promise<string[]> {
+export async function reschedule(oldIds: string[], date: ReminderFor, docTitle: string, docId: string): Promise<string[]> {
   await cancelAll(oldIds);
-  return scheduleFor(docTitle, kind, iso, leadDays, docId);
+  return scheduleFor(date, docTitle, docId);
 }
 
 export async function cancelAll(ids: string[]): Promise<void> {
   await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
 }
 
-/** Re-plans every reminder that is on, after the lead days or the time of day changed. */
-export async function rescheduleAll(): Promise<number> {
-  const dates = await remindedDates();
-  for (const d of dates) {
-    const ids = await reschedule(d.reminderIds, d.docTitle ?? 'Document', d.kind, d.iso, leadDaysSetting.get(), d.docId);
-    await setDateReminders(d.id, true, ids);
+export const cancelEverything = () => Notifications.cancelAllScheduledNotificationsAsync();
+
+/**
+ * Plans every reminder that is on again: after the lead days or time changed, after a restore, and at
+ * launch, because Android drops an app's alarms when it is force-stopped. Returns the dates that now
+ * have a reminder waiting.
+ */
+export async function rescheduleAll(): Promise<string[]> {
+  const planned: string[] = [];
+  for (const d of await remindedDates()) {
+    const ids = await reschedule(d.reminderIds, d, d.docTitle ?? 'Document', d.docId);
+    // Turned off, marked done or deleted in the meantime: that choice wins.
+    if (!(await replaceReminderIds(d.id, ids))) await cancelAll(ids);
+    else if (ids.length > 0) planned.push(d.id);
   }
-  return dates.length;
+  return planned;
+}
+
+export async function replanAtLaunch(): Promise<void> {
+  if ((await Notifications.getPermissionsAsync()).granted) await rescheduleAll();
 }

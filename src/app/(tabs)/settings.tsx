@@ -16,10 +16,11 @@ import { PasswordDialog } from '../../components/PasswordDialog';
 import type { BackupData } from '../../lib/backupData';
 import { inspect, restore, saveBackup } from '../../lib/backup';
 import { Native } from '../../lib/capture';
-import { allReminderIds, wipeAll } from '../../lib/db';
+import { deleteDatabase, wipeAll } from '../../lib/db';
+import { refreshWidget } from '../../lib/widget';
 import { Stepper, TimeField } from '../../components/Stepper';
 import { clockText } from '../../lib/dates';
-import { cancelAll, rescheduleAll } from '../../lib/reminders';
+import { cancelEverything, rescheduleAll } from '../../lib/reminders';
 import { UPDATE_SOURCE, leadDaysSetting, lockSetting, onboardedSetting, reminderAtSetting } from '../../lib/settings';
 
 const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
@@ -56,7 +57,7 @@ export default function Settings() {
         const missing = saved.missing > 0 ? `\n\n${saved.missing} damaged page files could not be read and were left out.` : '';
         Alert.alert(
           'Backup saved',
-          `${docs} with ${saved.pages} pages, their dates and your settings are in the file.${password ? ' It is protected with your password.' : ''} On a new phone, install Scanly and use Restore from a backup.${missing}`,
+          `${docs} with ${saved.pages} page${saved.pages === 1 ? '' : 's'}, their dates and your settings are in the file.${password ? ' It is protected with your password.' : ''} On a new phone, install Scanly and use Restore from a backup.${missing}`,
         );
       }
     } catch (error) {
@@ -79,8 +80,8 @@ export default function Settings() {
             const r = await restore(uri, password, data);
             const parts = [r.added === 1 ? '1 document added' : `${r.added} documents added`];
             if (r.skipped > 0) parts.push(`${r.skipped} were already here`);
-            if (r.reminders > 0) parts.push(`${r.reminders} reminders set`);
-            Alert.alert('Restore finished', `${parts.join(', ')}.`);
+            if (r.reminders > 0) parts.push(r.reminders === 1 ? '1 date has a reminder' : `${r.reminders} dates have reminders`);
+            Alert.alert('Restore finished', `${parts.join(', ')}.${r.notificationsOff ? ' Notifications are off, so reminders will not show until you allow them.' : ''}`);
           } catch (error) {
             toast(toMessage(error, 'Could not restore the backup.'), 'danger');
           } finally {
@@ -134,10 +135,11 @@ export default function Settings() {
         style: 'destructive',
         onPress: async () => {
           try {
-            const ids = await allReminderIds().catch(() => []);
-            await cancelAll(ids);
-            await wipeAll();
+            await cancelEverything();
+            // When the database cannot be opened (its key is lost), remove it so the app can start again.
+            await wipeAll().catch(() => deleteDatabase());
             await Native.wipeVault();
+            await refreshWidget();
             toast('Everything erased', 'success');
           } catch (error) {
             toast(toMessage(error), 'danger');

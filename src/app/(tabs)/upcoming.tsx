@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { allDates } from '../../lib/db';
 import { publishWidget } from '../../lib/widget';
 import type { DateRow } from '../../lib/db';
-import { KIND_LABELS, daysUntil, formatIso, relativeDays, tone } from '../../lib/dates';
+import { KIND_LABELS, countdown, daysUntil, formatIso, relativeDays, tone } from '../../lib/dates';
 
 export default function Upcoming() {
   const { colors, spacing, radius } = useTheme();
@@ -40,15 +40,16 @@ export default function Upcoming() {
         {rows.map((d) => {
           const days = daysUntil(d.iso);
           const t = tone(days);
+          const left = countdown(days);
           return (
             <Appear key={d.id} index={index++}>
               <Card onPress={() => router.push({ pathname: '/doc/[id]', params: { id: d.docId } })} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <View style={{ width: 54, alignItems: 'center', paddingVertical: spacing.xs, borderRadius: radius.md, backgroundColor: t === 'textMuted' ? colors.surfaceRaised : t === 'danger' ? colors.dangerSoft : colors.accentSoft }}>
+                <View style={{ width: 68, alignItems: 'center', paddingVertical: spacing.xs, borderRadius: radius.md, backgroundColor: t === 'textMuted' ? colors.surfaceRaised : t === 'danger' ? colors.dangerSoft : colors.accentSoft }}>
                   <Text variant="title" style={{ color: t === 'textMuted' ? colors.text : colors[t] }}>
-                    {Math.abs(days) > 999 ? '∞' : Math.abs(days)}
+                    {left.value}
                   </Text>
-                  <Text variant="caption" color="textMuted">
-                    {days < 0 ? 'ago' : 'days'}
+                  <Text variant="caption" color="textMuted" align="center">
+                    {left.unit}
                   </Text>
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>

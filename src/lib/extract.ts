@@ -127,7 +127,20 @@ function kindOf(context: string): DateKind | 'birth' {
   return best?.kind ?? 'other';
 }
 
-const WARRANTY = /\b(?:warranty|guarantee)\b[^\n\d]{0,20}(\d{1,2})\s*(year|yr|month|mon|mo)s?\b|\b(\d{1,2})\s*(year|yr|month|mon|mo)s?\.?\s*(?:limited\s+)?(?:warranty|guarantee)\b/i;
+const WARRANTY = /\b(?:warranty|guarantee)\b[^\n\d]{0,20}(\d{1,3})\s*(year|yr|month|mon|mo|day)s?\b|\b(\d{1,3})[\s-]*(year|yr|month|mon|mo|day)s?\.?\s*(?:limited\s+)?(?:warranty|guarantee)\b/i;
+
+/** The end of a period. 31 August plus 6 months is 28 February, not 3 March. */
+function addPeriod(iso: string, amount: number, unit: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (unit === 'day') {
+    const end = new Date(y, m - 1, d + amount);
+    return toIso(end.getFullYear(), end.getMonth() + 1, end.getDate());
+  }
+  const month = m - 1 + (unit.startsWith('y') ? amount * 12 : amount);
+  const year = y + Math.floor(month / 12);
+  const inYear = (month % 12) + 1;
+  return toIso(year, inYear, Math.min(d, daysInMonth(year, inYear)));
+}
 
 export function findDates(text: string): DetectedDate[] {
   const seen = new Set<string>();
@@ -150,10 +163,7 @@ export function findDates(text: string): DetectedDate[] {
     const unit = (w[2] ?? w[4]).toLowerCase();
     const start = out.find((d) => d.kind === 'issued') ?? out.find((d) => d.kind === 'other');
     if (start && amount > 0) {
-      const [y, m, d] = start.iso.split('-').map(Number);
-      const months = unit.startsWith('y') ? amount * 12 : amount;
-      const end = new Date(y, m - 1 + months, d);
-      out.push({ iso: toIso(end.getFullYear(), end.getMonth() + 1, end.getDate()), kind: 'warranty', raw: w[0].trim(), context: `${w[0].trim()} from ${start.raw}` });
+      out.push({ iso: addPeriod(start.iso, amount, unit), kind: 'warranty', raw: w[0].trim(), context: `${w[0].trim()} from ${start.raw}` });
     }
   }
   return out;
@@ -178,7 +188,7 @@ export function findAmount(text: string): Amount | null {
     const search = raw
       .replace(/\b\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, ' ')
       .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?[\\s-]*${MONTH_RE}[\\s,.-]*\\d{2,4}\\b`, 'gi'), ' ');
-    const re = new RegExp(`${CURRENCY}?\\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\\.[0-9]{1,2})?\\s*${CURRENCY}?`, 'i');
+    const re = new RegExp(`${CURRENCY}?\\s*([0-9]{1,3}(?:,[0-9]{2,3})*,[0-9]{3}|[0-9]+)(\\.[0-9]{1,2})?\\s*${CURRENCY}?`, 'i');
     const m = re.exec(search);
     if (!m) continue;
     const value = Number(`${m[2].replace(/,/g, '')}${m[3] ?? ''}`);
@@ -194,6 +204,14 @@ export function findAmount(text: string): Amount | null {
     }
   }
   return best;
+}
+
+/** A total typed by hand: "1,860.50" is 1860.5, empty is none, anything else is undefined (not valid). */
+export function parseTotal(input: string): number | null | undefined {
+  const text = input.replace(/[,\s]/g, '');
+  if (!text) return null;
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(text)) return undefined;
+  return Number(text) || null;
 }
 
 const TYPE_SIGNALS: Record<Exclude<DocType, 'document'>, RegExp> = {

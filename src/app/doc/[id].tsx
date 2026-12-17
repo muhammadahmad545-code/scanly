@@ -1,6 +1,5 @@
 import { Appear, Badge, Button, Card, Chip, Header, IconButton, Pressable, Screen, SectionTitle, Text, TextField, toMessage, useTheme, useToast } from '@basalt/core';
 import { useLock } from '@basalt/core/src/lock/LockGate';
-import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import CalendarPlus from 'lucide-react-native/icons/calendar-plus';
@@ -17,21 +16,21 @@ import { DateEditor } from '../../components/DateEditor';
 import { DateField } from '../../components/DateField';
 import { PageImage } from '../../components/PageImage';
 import { PageViewer } from '../../components/PageViewer';
+import { TotalFields } from '../../components/TotalFields';
 import { Native } from '../../lib/capture';
-import { KIND_LABELS, clockText } from '../../lib/dates';
+import { KIND_LABELS, clockText, localDay } from '../../lib/dates';
 import { addDate, deleteDocument, getDocument, newId, removeDate, setDateDone, setDateReminders, setPinned, updateDocument } from '../../lib/db';
 import type { DateRow, DocumentRow, PageRow } from '../../lib/db';
-import { TYPE_LABELS, toIso } from '../../lib/extract';
+import { TYPE_LABELS, parseTotal } from '../../lib/extract';
 import type { DateKind, DocType } from '../../lib/extract';
 import { cancelAll, ensurePermission, reschedule, scheduleFor } from '../../lib/reminders';
 import { leadDaysSetting, reminderAtSetting } from '../../lib/settings';
+import { useConfirmLeave } from '../../lib/useConfirmLeave';
+import { refreshWidget } from '../../lib/widget';
 
 type Data = { doc: DocumentRow; pages: PageRow[]; dates: DateRow[] };
 
-const today = () => {
-  const d = new Date();
-  return toIso(d.getFullYear(), d.getMonth() + 1, d.getDate());
-};
+const draftOf = (doc: DocumentRow) => ({ title: doc.title, type: doc.type, notes: doc.notes, total: doc.amount ? String(doc.amount) : '', currency: doc.currency ?? '' });
 
 export default function DocumentScreen() {
   const { colors, spacing } = useTheme();
@@ -41,7 +40,8 @@ export default function DocumentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [data, setData] = useState<Data | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ title: '', type: 'document' as DocType, notes: '' });
+  const [draft, setDraft] = useState({ title: '', type: 'document' as DocType, notes: '', total: '', currency: '' });
+  const [deleted, setDeleted] = useState(false);
   const [busy, setBusy] = useState<'pdf' | 'page' | null>(null);
   const [showText, setShowText] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
@@ -51,7 +51,7 @@ export default function DocumentScreen() {
     try {
       const result = await getDocument(id);
       setData(result);
-      if (result) setDraft({ title: result.doc.title, type: result.doc.type, notes: result.doc.notes });
+      void refreshWidget();
     } catch (error) {
       setData(null);
       toast(toMessage(error), 'danger');
@@ -61,6 +61,12 @@ export default function DocumentScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const changed = editing && !deleted && Boolean(data) && JSON.stringify(draft) !== JSON.stringify(draftOf(data!.doc));
+  useConfirmLeave(changed, 'Discard your changes?', 'The changes to this document have not been saved.');
+  useEffect(() => {
+    if (deleted) router.back();
+  }, [deleted, router]);
 
   if (data === undefined) {
     return (
@@ -79,11 +85,20 @@ export default function DocumentScreen() {
   }
   const { doc, pages, dates } = data;
 
+  const toggleEdit = () => {
+    if (!editing) setDraft(draftOf(doc));
+    if (!changed) return setEditing(!editing);
+    Alert.alert('Discard your changes?', 'The changes to this document have not been saved.', [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => setEditing(false) },
+    ]);
+  };
+
   const toggleReminder = async (date: DateRow, remind: boolean) => {
     try {
       if (remind && !(await ensurePermission())) return toast('Turn on notifications for Scanly to get reminders.', 'danger');
       await cancelAll(date.reminderIds);
-      const ids = remind ? await scheduleFor(doc.title, date.kind, date.iso, leadDaysSetting.get(), doc.id) : [];
+      const ids = remind ? await scheduleFor(date, doc.title, doc.id) : [];
       await setDateReminders(date.id, remind, ids);
       await load();
     } catch (error) {
@@ -122,12 +137,14 @@ export default function DocumentScreen() {
   const saveEdit = async () => {
     const title = draft.title.trim();
     if (!title) return toast('The title cannot be empty.', 'danger');
+    const amount = parseTotal(draft.total);
+    if (amount === undefined) return toast('The total should be a number, like 1,860.50.', 'danger');
     try {
-      await updateDocument(doc.id, { ...draft, title, notes: draft.notes.trim() });
+      await updateDocument(doc.id, { title, type: draft.type, notes: draft.notes.trim(), amount, currency: amount === null ? null : draft.currency || null });
       // Reminders carry the title, so refresh them when it changes.
       if (title !== doc.title) {
         for (const d of dates.filter((x) => x.remind && x.reminderIds.length)) {
-          const ids = await reschedule(d.reminderIds, title, d.kind, d.iso, leadDaysSetting.get(), doc.id);
+          const ids = await reschedule(d.reminderIds, d, title, doc.id);
           await setDateReminders(d.id, true, ids);
         }
       }
@@ -179,7 +196,7 @@ export default function DocumentScreen() {
             const removed = await deleteDocument(doc.id);
             await cancelAll(removed.reminderIds);
             await Native.deleteDocumentFiles(doc.id);
-            router.back();
+            setDeleted(true);
           } catch (error) {
             toast(toMessage(error), 'danger');
           }
@@ -222,7 +239,7 @@ export default function DocumentScreen() {
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button label="PDF" icon={FileDown} loading={busy === 'pdf'} onPress={() => void share('pdf')} style={{ flex: 1 }} />
         <Button label={pages.length > 1 ? 'Page 1' : 'Image'} icon={ImageDown} variant="secondary" loading={busy === 'page'} onPress={() => void share('page')} style={{ flex: 1 }} />
-        <Button label="Edit" icon={Pencil} variant="secondary" onPress={() => setEditing(!editing)} style={{ flex: 1 }} />
+        <Button label={editing ? 'Close' : 'Edit'} icon={Pencil} variant="secondary" onPress={toggleEdit} style={{ flex: 1 }} />
       </View>
 
       {editing ? (
@@ -233,6 +250,7 @@ export default function DocumentScreen() {
               <Chip key={t} label={TYPE_LABELS[t]} selected={draft.type === t} onPress={() => setDraft({ ...draft, type: t })} />
             ))}
           </View>
+          <TotalFields total={draft.total} currency={draft.currency} onTotal={(total) => setDraft({ ...draft, total })} onCurrency={(currency) => setDraft({ ...draft, currency })} />
           <TextField label="Notes" value={draft.notes} onChangeText={(notes) => setDraft({ ...draft, notes })} multiline maxLength={2000} />
           <Button label="Save changes" onPress={() => void saveEdit()} />
         </Card>
@@ -242,7 +260,7 @@ export default function DocumentScreen() {
         </Card>
       ) : null}
 
-      {doc.amount ? (
+      {doc.amount && !editing ? (
         <Card variant="glow">
           <Text variant="caption" color="textMuted">
             Total
@@ -253,7 +271,7 @@ export default function DocumentScreen() {
         </Card>
       ) : null}
 
-      <SectionTitle title={`Dates · ${dates.length}`} action={adding ? undefined : 'Add date'} onAction={() => setAdding({ kind: 'expiry', iso: today() })} />
+      <SectionTitle title={`Dates · ${dates.length}`} action={adding ? undefined : 'Add date'} onAction={() => setAdding({ kind: 'expiry', iso: localDay() })} />
       {adding ? (
         <Card variant="raised" style={{ gap: spacing.md }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
@@ -293,8 +311,8 @@ export default function DocumentScreen() {
             label="Copy text"
             icon={Copy}
             variant="secondary"
-            onPress={async () => {
-              await Clipboard.setStringAsync(doc.text);
+            onPress={() => {
+              Native.copySensitive(doc.text);
               toast('Text copied', 'success');
             }}
           />
@@ -304,7 +322,8 @@ export default function DocumentScreen() {
           No text was recognised on these pages.
         </Text>
       )}
-      {viewer !== null ? <PageViewer pages={pages} start={viewer} onClose={() => setViewer(null)} /> : null}
+      {/* A full-screen page is its own window, which would stay on top of the lock screen. */}
+      {viewer !== null && !lock.locked ? <PageViewer pages={pages} start={viewer} onClose={() => setViewer(null)} /> : null}
     </Screen>
   );
 }

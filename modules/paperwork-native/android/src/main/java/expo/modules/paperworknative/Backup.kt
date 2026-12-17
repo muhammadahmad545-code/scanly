@@ -2,6 +2,7 @@ package expo.modules.paperworknative
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -87,27 +88,33 @@ object Backup {
       ?: throw IllegalStateException("Could not write to that place.")
     var written = 0
     var missing = 0
-    ZipOutputStream(BufferedOutputStream(stream, 256 * 1024)).use { zip ->
-      fun put(name: String, bytes: ByteArray, compress: Boolean) {
-        val entry = ZipEntry(name)
-        if (!compress) zip.setLevel(0) else zip.setLevel(6)
-        zip.putNextEntry(entry)
-        zip.write(bytes)
-        zip.closeEntry()
-      }
-      put(HEADER, header.toString().toByteArray(Charsets.UTF_8), true)
-      put(DATA + sealer.suffix, sealer.seal(dataJson.toByteArray(Charsets.UTF_8)), true)
-      for (name in pageNames.distinct()) {
-        val plain = try {
-          Vault.decrypt(context, name)
-        } catch (e: Exception) {
-          missing++
-          continue
+    try {
+      ZipOutputStream(BufferedOutputStream(stream, 256 * 1024)).use { zip ->
+        fun put(name: String, bytes: ByteArray, compress: Boolean) {
+          val entry = ZipEntry(name)
+          if (!compress) zip.setLevel(0) else zip.setLevel(6)
+          zip.putNextEntry(entry)
+          zip.write(bytes)
+          zip.closeEntry()
         }
-        // JPEGs are already compressed; storing them saves time.
-        put(PAGES + name + sealer.suffix, sealer.seal(plain), false)
-        written++
+        put(HEADER, header.toString().toByteArray(Charsets.UTF_8), true)
+        put(DATA + sealer.suffix, sealer.seal(dataJson.toByteArray(Charsets.UTF_8)), true)
+        for (name in pageNames.distinct()) {
+          val plain = try {
+            Vault.decrypt(context, name)
+          } catch (e: Exception) {
+            missing++
+            continue
+          }
+          // JPEGs are already compressed; storing them saves time.
+          put(PAGES + name + sealer.suffix, sealer.seal(plain), false)
+          written++
+        }
       }
+    } catch (e: Exception) {
+      // Half a backup looks like a good one in the file list: remove it.
+      runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+      throw e
     }
     return written to missing
   }
@@ -138,7 +145,10 @@ object Backup {
     if (encrypted && password.isNullOrEmpty()) throw NeedsPassword()
     val sealer = if (encrypted) {
       val salt = Base64.decode(header.optString("salt"), Base64.NO_WRAP)
-      Sealer(deriveKey(password!!, salt, header.optInt("iterations", ITERATIONS)))
+      // A made-up iteration count could freeze the phone for hours.
+      val iterations = header.optInt("iterations", ITERATIONS)
+      if (iterations !in 1..5_000_000) throw Invalid("This backup file is damaged.")
+      Sealer(deriveKey(password!!, salt, iterations))
     } else Sealer(null)
     val second = zip.nextEntry ?: throw Invalid("This backup file is damaged.")
     if (second.name != DATA + sealer.suffix) throw Invalid("This backup file is damaged.")

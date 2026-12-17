@@ -15,7 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Native } from '../lib/capture';
 import { allDocumentIds } from '../lib/db';
-import { setupNotifications } from '../lib/reminders';
+import { replanAtLaunch, setupNotifications } from '../lib/reminders';
 import { ACCENT, lockSetting, onboardedSetting } from '../lib/settings';
 import { refreshWidget } from '../lib/widget';
 
@@ -95,6 +95,8 @@ export default function RootLayout() {
     allDocumentIds()
       .then((ids) => Native.sweepOrphans(ids))
       .catch(() => {});
+    // Android drops an app's alarms when it is force-stopped, so plan the reminders again once the app is up.
+    const replan = setTimeout(() => void replanAtLaunch().catch(() => {}), 4000);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') {
         try {
@@ -104,7 +106,10 @@ export default function RootLayout() {
         }
       }
     });
-    return () => sub.remove();
+    return () => {
+      clearTimeout(replan);
+      sub.remove();
+    };
   }, []);
 
   useEffect(() => {

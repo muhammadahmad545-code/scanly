@@ -22,7 +22,7 @@ export interface BackupData {
   exportedAt: number;
   appVersion: string;
   /** App lock stays per phone: it depends on that phone's own screen lock. */
-  settings: { leadDays: number; sort: string };
+  settings: { leadDays: number; sort: string; reminderAt?: { hour: number; minute: number } };
   documents: BackupDocument[];
 }
 
@@ -31,6 +31,20 @@ const KINDS: DateKind[] = ['expiry', 'due', 'warranty', 'issued', 'other'];
 const SORTS = ['newest', 'oldest', 'title', 'expiring', 'amount'];
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day: 2027-02-31 is refused, not quietly turned into 3 March. */
+function isDay(v: unknown): v is string {
+  if (typeof v !== 'string' || !ISO_DAY.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  return m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate();
+}
+
+function clockTime(v: unknown): { hour: number; minute: number } | null {
+  const o = (v ?? {}) as { hour?: unknown; minute?: unknown };
+  const ok = (n: unknown, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
+  return ok(o.hour, 23) && ok(o.minute, 59) ? { hour: o.hour, minute: o.minute } : null;
+}
+
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const time = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback);
 
@@ -58,7 +72,7 @@ function cleanDocument(raw: unknown, now: number): BackupDocument | null {
   const dates = (Array.isArray(d.dates) ? d.dates : [])
     .map((x) => {
       const o = (x ?? {}) as Record<string, unknown>;
-      if (typeof o.id !== 'string' || !ID.test(o.id) || !KINDS.includes(o.kind as DateKind) || typeof o.iso !== 'string' || !ISO_DAY.test(o.iso)) return null;
+      if (typeof o.id !== 'string' || !ID.test(o.id) || !KINDS.includes(o.kind as DateKind) || !isDay(o.iso)) return null;
       return { id: o.id, kind: o.kind as DateKind, iso: o.iso, label: str(o.label), remind: o.remind === true, ...(o.done === true ? { done: true } : {}) };
     })
     .filter((x): x is BackupDocument['dates'][number] => x !== null);
@@ -90,6 +104,7 @@ export function parseBackupData(json: string, now = Date.now()): BackupData {
   const b = (raw ?? {}) as Record<string, unknown>;
   if (b.format !== 'scanly-backup') throw new Error('This is not a Scanly backup file.');
   const s = (b.settings ?? {}) as Record<string, unknown>;
+  const reminderAt = clockTime(s.reminderAt);
   const seen = new Set<string>();
   const documents = (Array.isArray(b.documents) ? b.documents : [])
     .map((d) => cleanDocument(d, now))
@@ -102,6 +117,7 @@ export function parseBackupData(json: string, now = Date.now()): BackupData {
     settings: {
       leadDays: typeof s.leadDays === 'number' && Number.isInteger(s.leadDays) && s.leadDays >= 0 && s.leadDays <= 90 ? s.leadDays : 7,
       sort: SORTS.includes(s.sort as string) ? (s.sort as string) : 'newest',
+      ...(reminderAt ? { reminderAt } : {}),
     },
     documents,
   };

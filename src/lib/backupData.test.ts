@@ -80,3 +80,10 @@ test('a date marked done stays done through a backup', () => {
   const data = parseBackupData(file([doc('d4', { dates: [{ id: 'x1', kind: 'due', iso: '2027-01-02', label: '', remind: false, done: true }, { id: 'x2', kind: 'expiry', iso: '2028-01-02', label: '', remind: true }] })]));
   assert.deepEqual(data.documents[0].dates.map((d) => [d.id, d.done === true]), [['x1', true], ['x2', false]]);
 });
+
+test('the reminder time travels with a backup, and impossible days do not', () => {
+  const good = parseBackupData(file([doc('e5', { dates: [{ id: 'x1', kind: 'due', iso: '2027-02-31' }, { id: 'x2', kind: 'due', iso: '2028-02-29' }] })], { leadDays: 3, sort: 'newest', reminderAt: { hour: 18, minute: 30 } }));
+  assert.deepEqual(good.settings, { leadDays: 3, sort: 'newest', reminderAt: { hour: 18, minute: 30 } });
+  assert.deepEqual(good.documents[0].dates.map((d) => d.iso), ['2028-02-29']);
+  assert.equal('reminderAt' in parseBackupData(file([], { reminderAt: { hour: 25, minute: 0 } })).settings, false);
+});

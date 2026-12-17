@@ -10,18 +10,19 @@ import { ScrollView, View } from 'react-native';
 import { DateEditor } from '../components/DateEditor';
 import type { EditableDate } from '../components/DateEditor';
 import { PageImage } from '../components/PageImage';
+import { TotalFields } from '../components/TotalFields';
 import { Native, processPages } from '../lib/capture';
 import type { Captured, Step } from '../lib/capture';
 import { insertDocument, newId, setDateReminders } from '../lib/db';
-import { TYPE_LABELS } from '../lib/extract';
+import { TYPE_LABELS, parseTotal } from '../lib/extract';
 import type { DocType } from '../lib/extract';
-import { cancelAll, ensurePermission, scheduleFor } from '../lib/reminders';
-import { leadDaysSetting } from '../lib/settings';
+import { canRemind, cancelAll, ensurePermission, scheduleFor } from '../lib/reminders';
+import { useConfirmLeave } from '../lib/useConfirmLeave';
 
 type Phase = { name: 'picking' } | { name: 'working'; step: Step | null } | { name: 'review'; captured: Captured } | { name: 'error'; message: string; canImport: boolean };
 
 export default function Capture() {
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const router = useRouter();
   const toast = useToast();
   const lock = useLock();
@@ -31,7 +32,10 @@ export default function Capture() {
   const [type, setType] = useState<DocType>('document');
   const [notes, setNotes] = useState('');
   const [dates, setDates] = useState<EditableDate[]>([]);
+  const [total, setTotal] = useState('');
+  const [currency, setCurrency] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const saved = useRef(false);
   const saveLock = useRef(false);
   const alive = useRef(true);
@@ -72,7 +76,9 @@ export default function Capture() {
         const a = captured.analysis;
         setTitle(a.title);
         setType(a.type);
-        setDates(a.dates.map((d) => ({ id: newId(), kind: d.kind, iso: d.iso, label: d.kind === 'warranty' ? d.raw : '', remind: ['expiry', 'due', 'warranty'].includes(d.kind) })));
+        setTotal(a.amount ? String(a.amount.value) : '');
+        setCurrency(a.amount?.currency ?? '');
+        setDates(a.dates.map((d) => ({ id: newId(), kind: d.kind, iso: d.iso, label: d.kind === 'warranty' ? d.raw : '', remind: canRemind(d.kind, d.iso) })));
         setPhase({ name: 'review', captured });
       } catch (error) {
         if (alive.current) setPhase({ name: 'error', message: toMessage(error, 'Could not process the pages.'), canImport: false });
@@ -81,9 +87,21 @@ export default function Capture() {
     [router, lock, toast],
   );
 
+  // Start once, and only after the app is unlocked. `run` changes whenever the lock does, so starting
+  // from it would open the scanner again in the middle of a review.
+  const start = useRef(() => {});
+  start.current = () => void run(mode === 'import' ? 'import' : mode === 'recover' ? 'recover' : 'scan');
+  const whenUnlocked = useRef(lock.whenUnlocked);
   useEffect(() => {
-    void run(mode === 'import' ? 'import' : mode === 'recover' ? 'recover' : 'scan');
-  }, [mode, run]);
+    whenUnlocked.current(() => {
+      if (alive.current) start.current();
+    });
+  }, [mode]);
+
+  useConfirmLeave(phase.name === 'review' && savedId === null, 'Discard this document?', 'It has not been saved yet. Its pages are erased if you leave.');
+  useEffect(() => {
+    if (savedId) router.replace({ pathname: '/doc/[id]', params: { id: savedId } });
+  }, [savedId, router]);
 
   // Leaving without saving removes the encrypted pages; leaving mid-processing stops it and cleans up.
   useEffect(
@@ -98,6 +116,8 @@ export default function Capture() {
   const save = async (captured: Captured) => {
     if (saveLock.current) return;
     if (!title.trim()) return toast('Give the document a title.', 'danger');
+    const amount = parseTotal(total);
+    if (amount === undefined) return toast('The total should be a number, like 1,860.50.', 'danger');
     saveLock.current = true;
     setSaving(true);
     try {
@@ -107,18 +127,26 @@ export default function Capture() {
         type,
         notes: notes.trim(),
         text: captured.text,
-        amount: captured.analysis.amount?.value ?? null,
-        currency: captured.analysis.amount?.currency ?? null,
+        amount,
+        currency: amount === null ? null : currency || null,
         pages: captured.pages,
-        dates,
+        dates: dates.map((d) => ({ ...d, remind: d.remind && canRemind(d.kind, d.iso) })),
       });
-      saved.current = true;
+    } catch (error) {
+      saveLock.current = false;
+      setSaving(false);
+      return toast(toMessage(error, 'Could not save the document.'), 'danger');
+    }
+    saved.current = true;
+    // From here the document is safe: a reminder that fails must not look like a failed save.
+    let problem = '';
+    try {
       // Reminders only after the document exists, so they can never point at nothing.
-      const wanted = dates.filter((d) => d.remind);
+      const wanted = dates.filter((d) => d.remind && canRemind(d.kind, d.iso));
       if (wanted.length > 0) {
         if (await ensurePermission()) {
           for (const d of wanted) {
-            const ids = await scheduleFor(title.trim(), d.kind, d.iso, leadDaysSetting.get(), captured.docId);
+            const ids = await scheduleFor(d, title.trim(), captured.docId);
             try {
               await setDateReminders(d.id, true, ids);
             } catch {
@@ -126,17 +154,15 @@ export default function Capture() {
             }
           }
         } else {
-          toast('Saved. Notifications are off, so no reminders were set.', 'danger');
+          problem = 'Saved. Notifications are off, so no reminders were set.';
+          for (const d of wanted) await setDateReminders(d.id, false, []);
         }
       }
-      toast('Saved and encrypted', 'success');
-      router.replace({ pathname: '/doc/[id]', params: { id: captured.docId } });
-    } catch (error) {
-      saveLock.current = false;
-      toast(toMessage(error, 'Could not save the document.'), 'danger');
-    } finally {
-      setSaving(false);
+    } catch {
+      problem = 'Saved, but its reminders could not be set. Turn them on again below.';
     }
+    toast(problem || 'Saved and encrypted', problem ? 'danger' : 'success');
+    setSavedId(captured.docId);
   };
 
   if (phase.name === 'picking' || phase.name === 'working') {
@@ -176,7 +202,6 @@ export default function Capture() {
   }
 
   const { captured } = phase;
-  const a = captured.analysis;
   const words = captured.text ? captured.text.split(/\s+/).length : 0;
   return (
     <Screen aurora footer={<Button label="Save document" icon={ShieldCheck} size="lg" loading={saving} onPress={() => void save(captured)} />}>
@@ -195,16 +220,7 @@ export default function Capture() {
           <Chip key={t} label={TYPE_LABELS[t]} selected={type === t} onPress={() => setType(t)} />
         ))}
       </View>
-      {a.amount ? (
-        <Card variant="glow">
-          <Text variant="caption" color="textMuted">
-            Total found
-          </Text>
-          <Text variant="display" style={{ color: colors.accent }}>
-            {a.amount.currency} {a.amount.value.toLocaleString()}
-          </Text>
-        </Card>
-      ) : null}
+      <TotalFields total={total} currency={currency} onTotal={setTotal} onCurrency={setCurrency} />
       <SectionTitle title={`Dates found · ${dates.length}`} />
       {dates.length === 0 ? (
         <Text variant="caption" color="textMuted">

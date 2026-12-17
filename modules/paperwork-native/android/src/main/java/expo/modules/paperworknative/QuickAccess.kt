@@ -73,7 +73,9 @@ class ComingUpWidget : AppWidgetProvider() {
       for (i in 0 until items.length()) {
         val o = items.optJSONObject(i) ?: continue
         val at = o.optLong("at")
-        val days = Math.floorDiv(at - startOfToday(now), 86_400_000L).toInt()
+        // Rounded, so a 23- or 25-hour day (clock change) still counts as one.
+        val days = Math.round((at - startOfToday(now)) / 86_400_000.0).toInt()
+        if (days < -7) continue
         val whenText = when {
           days < 0 -> "${-days}d overdue"
           days == 0 -> "today"

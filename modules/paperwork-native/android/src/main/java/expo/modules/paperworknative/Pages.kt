@@ -3,6 +3,8 @@ package expo.modules.paperworknative
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -38,17 +40,29 @@ object Pages {
   fun decode(context: Context, uri: String, maxSide: Int): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     open(context, uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw PaperworkError("This file is not an image Paperwork can read.")
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw PaperworkError("This file is not an image Scanly can read.")
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
     val decoded = open(context, uri).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
       ?: throw PaperworkError("This image could not be decoded.")
-    val scaled = scaleDown(decoded, maxSide)
+    val scaled = onWhite(scaleDown(decoded, maxSide))
     val degrees = rotation(context, uri)
     if (degrees == 0) return scaled
     val rotated = Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
     if (rotated !== scaled) scaled.recycle()
     return rotated
+  }
+
+  /** JPEG has no transparency and would turn it black, which hides the text of a transparent PNG. */
+  private fun onWhite(bitmap: Bitmap): Bitmap {
+    if (!bitmap.hasAlpha()) return bitmap
+    val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+    Canvas(out).apply {
+      drawColor(Color.WHITE)
+      drawBitmap(bitmap, 0f, 0f, null)
+    }
+    bitmap.recycle()
+    return out
   }
 
   fun scaleDown(bitmap: Bitmap, maxSide: Int): Bitmap {

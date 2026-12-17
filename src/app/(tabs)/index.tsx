@@ -70,7 +70,7 @@ export default function Library() {
 
   const header = (
     <View style={{ paddingTop: insets.top + spacing.lg, paddingHorizontal: spacing.lg, gap: spacing.lg, paddingBottom: spacing.md }}>
-      <Hero overline="Basalt" title="Scanly" subtitle={docs ? `${docs.length} document${docs.length === 1 ? '' : 's'} · encrypted on this phone` : 'Encrypted on this phone'} />
+      <Hero overline="Basalt" title="Scanly" subtitle={docs ? search.trim() || type ? `${docs.length} match${docs.length === 1 ? '' : 'es'}` : `${docs.length} document${docs.length === 1 ? '' : 's'} · encrypted on this phone` : 'Encrypted on this phone'} />
       <UpdateCard updater={updater} />
 
       <Appear index={1}>

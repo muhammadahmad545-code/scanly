@@ -3,6 +3,7 @@ import Minus from 'lucide-react-native/icons/minus';
 import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { View } from 'react-native';
+import { stepValue } from '../lib/dates';
 
 export interface StepperProps {
   value: number;
@@ -17,16 +18,7 @@ export interface StepperProps {
 
 export function Stepper({ value, onChange, min, max, step = 1, format = String, label, wrap = false }: StepperProps) {
   const { colors, radius, spacing } = useTheme();
-  const move = (delta: number) => {
-    let next = value + delta;
-    if (wrap) {
-      const span = max - min + 1;
-      next = ((((next - min) % span) + span) % span) + min;
-    } else {
-      next = Math.min(max, Math.max(min, next));
-    }
-    onChange(next);
-  };
+  const move = (delta: number) => onChange(stepValue(value, delta, min, max, wrap));
   const button = (Icon: typeof Plus, delta: number, name: string) => (
     <Pressable
       accessibilityRole="button"

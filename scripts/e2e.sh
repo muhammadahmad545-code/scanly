@@ -402,9 +402,13 @@ scroll_top
 tap_text "Import"; sleep 6
 open_backup_file "receipt.png"
 has_text "Select" && tap_text "Select"
-# Android's image picker names a file only in its description ("receipt.png, 72 kB, 3:12 PM"), which
-# tap_text does not match: tap it by the start of that description instead.
-dump; if grep -q 'content-desc="receipt.png, ' /tmp/ui.xml; then tap_starting "receipt.png, "; sleep 5; fi
+# Android's file picker may show pictures as a grid, where a tap can land on the small preview button
+# and open the photo viewer instead. Switch to the list, where the name is plain text, and pick it there.
+dump; if grep -q 'content-desc="receipt.png, ' /tmp/ui.xml; then
+  tap_desc "List view"; sleep 3
+  tap_text "receipt.png" || tap_starting "receipt.png, "; sleep 3
+  has_text "Select" && tap_text "Select"; sleep 3
+fi
 expect "Save document" 60 "a second document reaches the review screen"
 away; unlock
 expect "Save document" 15 "a review is still there after the app locks and unlocks"

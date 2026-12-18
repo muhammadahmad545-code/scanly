@@ -335,11 +335,22 @@ for m in re.finditer(r'<node [^>]*>', xml):
         x1, y1, x2, y2 = map(int, b.groups()); print((x1 + x2) // 2, (y1 + y2) // 2); break
 PY
 ); [ -n "$xy" ] && adb shell input tap $xy && echo "tapped '$1…' at $xy"; }
+# Open the receipt and check that its page really opened ("Edit" and "Add date" are only on a document's page): a
+# tap while the keyboard is still closing can land on the old layout, so look and try again.
+open_imtiaz() {
+  for i in 1 2 3; do
+    sleep 2
+    tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 4
+    { has_text "Add date" || has_text "Edit"; } && return 0
+    has_text "Search documents" || adb shell input keyevent KEYCODE_BACK
+  done
+  return 1
+}
 # Open it the way the backup check does (search, then the full-width result), which is proven to work.
 tap_text "Search text inside every document"; sleep 1
 type_text "kettle"; sleep 4
 adb shell input keyevent KEYCODE_BACK; sleep 1
-tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 4
+open_imtiaz
 scroll_to "Mark done" >/dev/null; adb shell input swipe 160 420 160 300 300; sleep 1
 tap_text "Mark done"; sleep 3
 expect "marked done" 8 "a warranty date can be marked done"
@@ -358,7 +369,7 @@ away() { adb shell input keyevent KEYCODE_HOME; sleep 36; open_scanly; }
 tap_text "Settings"; sleep 3; scroll_top
 tap_desc "App lock"; sleep 2
 tap_text "Library"; sleep 3
-tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 5
+open_imtiaz
 tap_desc "Open page 1"; sleep 4
 expect "Page 1 of 1" 8 "a page opens full screen"
 away

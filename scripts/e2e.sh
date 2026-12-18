@@ -340,8 +340,12 @@ PY
 open_imtiaz() {
   for i in 1 2 3; do
     sleep 2
-    tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 4
+    # Say why a try fails: a screen read that fails leaves the previous one in place.
+    adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tail -1
+    tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super" || echo "receipt not found on screen (try $i)"
+    sleep 4
     { has_text "Add date" || has_text "Edit"; } && return 0
+    shot "open-receipt-try-$i"
     has_text "Search documents" || adb shell input keyevent KEYCODE_BACK
   done
   return 1
@@ -397,4 +401,6 @@ expect "Save document" 60 "a second document reaches the review screen"
 away; unlock
 expect "Save document" 15 "a review is still there after the app locks and unlocks"
 dump; grep -q "Show roots\|Something went wrong" /tmp/ui.xml && fail "unlocking does not start another import" || pass "unlocking does not start another import"
+# If the emulator itself crashed, stop now instead of waiting for it until the job times out.
+[ "$(timeout 10 adb get-state 2>/dev/null)" = device ] || { echo "::error::the emulator stopped responding"; exit 1; }
 adb shell locksettings clear --old $PIN >/dev/null 2>&1

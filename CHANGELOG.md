@@ -5,6 +5,7 @@
 **Fixed**
 - An early reminder named the day it arrived instead of the day the document expires.
 - With the app lock on, unlocking could open the scanner again and throw away a document you were reviewing. A page open in full screen also stayed visible on top of the lock screen.
+- With the app lock on, taking more than 30 seconds to choose pictures to import could ask you to unlock as soon as you came back.
 - Leaving a document you had not saved, or an edit you had not saved, erased it without asking. Turning a reminder on or off while editing also reset the edit.
 - *Erase all documents* did nothing when the database could not be opened, which is exactly when the app told you to use it. Erasing now also clears the widget.
 - Search found nothing for words with punctuation, such as “K-Electric” or “1,860”.

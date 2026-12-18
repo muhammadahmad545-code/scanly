@@ -312,6 +312,10 @@ else
   adb emu network speed full >/dev/null 2>&1
 fi
 
+# The tab bar sits at the bottom edge of the small test screen, where Android can take a tap as its
+# go-home gesture. Bring Scanly back to the front when that happens, then open the tab again.
+front() { adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$PKG" || { echo "Scanly was sent to the background: bringing it back"; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; }; }
+library() { tap_text "Library"; sleep 3; front; has_text "Search documents" || { tap_text "Library"; sleep 3; front; }; }
 # --- 1.7: reminders at any time and lead, a paid/renewed date stops its reminders ---------------
 adb emu network speed full >/dev/null 2>&1
 adb shell am force-stop $PKG; sleep 1
@@ -323,7 +327,7 @@ sleep 1
 expect "8 days before" 8 "the heads-up can be any number of days"
 expect "Time of day" 5 "the reminder time can be chosen"
 shot e2e-17-reminder-settings
-tap_text "Library"; sleep 3
+library
 # The library card shortens long titles ("Imtiaz Super M…"), so match the start of the title.
 tap_starting() { dump; xy=$(python3 - "$1" <<'PY'
 import re, sys
@@ -346,7 +350,7 @@ open_imtiaz() {
     sleep 4
     { has_text "Add date" || has_text "Edit"; } && return 0
     shot "open-receipt-try-$i"
-    has_text "Search documents" || adb shell input keyevent KEYCODE_BACK
+    front; has_text "Search documents" || adb shell input keyevent KEYCODE_BACK
   done
   return 1
 }
@@ -372,7 +376,7 @@ unlock() { adb shell input text $PIN; sleep 1; adb shell input keyevent KEYCODE_
 away() { adb shell input keyevent KEYCODE_HOME; sleep 36; open_scanly; }
 tap_text "Settings"; sleep 3; scroll_top
 tap_desc "App lock"; sleep 2
-tap_text "Library"; sleep 3
+library
 open_imtiaz
 tap_desc "Open page 1"; sleep 4
 expect "Page 1 of 1" 8 "a page opens full screen"

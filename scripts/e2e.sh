@@ -346,11 +346,15 @@ open_imtiaz() {
     sleep 2
     # Say why a try fails: a screen read that fails leaves the previous one in place.
     adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tail -1
+    # After the update test a tall "Ready to install" card tops the library and pushes the receipt below
+    # the small test screen, so scroll down to it first.
+    scroll_to "Imtiaz Super" >/dev/null
     tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super" || echo "receipt not found on screen (try $i)"
     sleep 4
     { has_text "Add date" || has_text "Edit"; } && return 0
     shot "open-receipt-try-$i"
     front; has_text "Search documents" || adb shell input keyevent KEYCODE_BACK
+    scroll_top
   done
   return 1
 }

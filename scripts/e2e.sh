@@ -362,9 +362,14 @@ tap_text "Imtiaz Super Market" || tap_starting "Imtiaz Super"; sleep 5
 tap_desc "Open page 1"; sleep 4
 expect "Page 1 of 1" 8 "a page opens full screen"
 away
-# Close Android's own unlock prompt to see what the app shows underneath.
-adb shell input keyevent KEYCODE_BACK; sleep 3
-dump
+# Close Android's own unlock prompt to see what the app shows underneath. Wait for it to be fully up
+# first: a Back pressed while it is still opening is lost.
+for i in 1 2 3 4 5 6; do dump; grep -q "Unlock Scanly" /tmp/ui.xml && break; sleep 2; done
+sleep 2
+for i in 1 2 3; do
+  adb shell input keyevent KEYCODE_BACK; sleep 3; dump
+  grep -q "Tap to cancel authentication" /tmp/ui.xml || break
+done
 if grep -q "Page 1 of 1" /tmp/ui.xml; then fail "the lock covers an open page"; else expect "Scanly is locked" 8 "the lock covers an open page"; fi
 tap_text "Unlock"; sleep 4; unlock
 expect "Page 1 of 1" 10 "the page is back after unlocking"
@@ -374,6 +379,9 @@ scroll_top
 tap_text "Import"; sleep 6
 open_backup_file "receipt.png"
 has_text "Select" && tap_text "Select"
+# Android's image picker names a file only in its description ("receipt.png, 72 kB, 3:12 PM"), which
+# tap_text does not match: tap it by the start of that description instead.
+dump; if grep -q 'content-desc="receipt.png, ' /tmp/ui.xml; then tap_starting "receipt.png, "; sleep 5; fi
 expect "Save document" 60 "a second document reaches the review screen"
 away; unlock
 expect "Save document" 15 "a review is still there after the app locks and unlocks"
